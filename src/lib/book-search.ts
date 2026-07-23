@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { catalogPresentationRank } from "@/lib/books";
 import type { Prisma } from "@/generated/prisma";
 
 const STOPWORDS = new Set([
@@ -96,6 +97,7 @@ export async function searchBooksBySynopsis(query: string, limit = 5): Promise<B
       );
       const notesScore = scoreText(book.notes, terms);
       const publisherScore = scoreText(book.publisher, terms);
+      const presentationBonus = (2 - catalogPresentationRank(book)) * 1.5;
 
       const score =
         synopsisScore +
@@ -105,7 +107,8 @@ export async function searchBooksBySynopsis(query: string, limit = 5): Promise<B
         collectionScore +
         categoryScore +
         notesScore +
-        publisherScore;
+        publisherScore +
+        presentationBonus;
 
       const synopsis = book.synopsis ?? "";
       const excerptText = synopsis

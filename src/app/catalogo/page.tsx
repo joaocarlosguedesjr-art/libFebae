@@ -14,7 +14,7 @@ import { BookCover } from "@/components/books/book-cover";
 import { BookAssistant, openBookAssistant } from "@/components/chat/book-assistant";
 import { PublicFooter } from "@/components/legal/public-footer";
 
-import { BOOK_PAGE_CATALOG } from "@/lib/books";
+import { BOOK_PAGE_CATALOG, hasCatalogPresentation } from "@/lib/books";
 import { formatBookCredit } from "@/lib/spiritist";
 import { fetchBooksPage } from "@/lib/client-books";
 
@@ -27,15 +27,26 @@ type Book = {
   year: number | null;
   collection: string | null;
   coverImageUrl: string | null;
+  synopsis: string | null;
   availableCopies: number;
 };
+
+function synopsisExcerpt(text: string, max = 140): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max).trimEnd()}…`;
+}
 
 function CatalogList({ books }: { books: Book[] }) {
   return (
     <div className="space-y-3 md:hidden">
-      {books.map((book) => (
+      {books.map((book) => {
+        const featured = hasCatalogPresentation(book);
+        const synopsis = book.synopsis?.trim();
+
+        return (
         <Link key={book.id} href={`/catalogo/${book.id}`} className="block">
-          <Card className="transition hover:border-brand-300 hover:shadow-md">
+          <Card className={`transition hover:border-brand-300 hover:shadow-md ${featured ? "border-brand-200" : ""}`}>
             <CardContent className="flex gap-4 p-4">
               <BookCover
                 title={book.title}
@@ -49,11 +60,18 @@ function CatalogList({ books }: { books: Book[] }) {
                     <p className="text-sm text-slate-600">
                       {formatBookCredit(book.author, book.medium)}
                     </p>
+                    {synopsis && (
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-600">
+                        {synopsisExcerpt(synopsis)}
+                      </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-500">
                       {book.collection && <span>{book.collection}</span>}
                       {book.year && <span>Ano: {book.year}</span>}
                     </div>
-                    <p className="mt-2 text-xs font-medium text-brand-700">Ler sinopse</p>
+                    <p className="mt-2 text-xs font-medium text-brand-700">
+                      {synopsis ? "Ler sinopse completa" : "Ver detalhes da obra"}
+                    </p>
                   </div>
                   <Badge variant={book.availableCopies > 0 ? "success" : "warning"}>
                     {book.availableCopies > 0
@@ -65,7 +83,8 @@ function CatalogList({ books }: { books: Book[] }) {
             </CardContent>
           </Card>
         </Link>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -73,9 +92,13 @@ function CatalogList({ books }: { books: Book[] }) {
 function CatalogGrid({ books }: { books: Book[] }) {
   return (
     <div className="hidden grid-cols-2 gap-4 md:grid lg:grid-cols-3">
-      {books.map((book) => (
+      {books.map((book) => {
+        const featured = hasCatalogPresentation(book);
+        const synopsis = book.synopsis?.trim();
+
+        return (
         <Link key={book.id} href={`/catalogo/${book.id}`} className="block h-full">
-          <Card className="h-full overflow-hidden transition hover:border-brand-300 hover:shadow-md">
+          <Card className={`h-full overflow-hidden transition hover:border-brand-300 hover:shadow-md ${featured ? "border-brand-200 shadow-sm" : ""}`}>
             <BookCover
               title={book.title}
               coverImageUrl={book.coverImageUrl}
@@ -86,11 +109,18 @@ function CatalogGrid({ books }: { books: Book[] }) {
               <p className="mt-1 text-sm text-slate-600">
                 {formatBookCredit(book.author, book.medium)}
               </p>
+              {synopsis && (
+                <p className="mt-3 line-clamp-3 text-sm leading-relaxed text-slate-600">
+                  {synopsisExcerpt(synopsis, 120)}
+                </p>
+              )}
               <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-500">
                 {book.collection && <span>{book.collection}</span>}
                 {book.year && <span>Ano: {book.year}</span>}
               </div>
-              <p className="mt-3 text-xs font-medium text-brand-700">Abrir sinopse</p>
+              <p className="mt-3 text-xs font-medium text-brand-700">
+                {synopsis ? "Abrir sinopse" : "Ver detalhes"}
+              </p>
               <div className="mt-auto pt-4">
                 <Badge variant={book.availableCopies > 0 ? "success" : "warning"}>
                   {book.availableCopies > 0
@@ -101,7 +131,8 @@ function CatalogGrid({ books }: { books: Book[] }) {
             </CardContent>
           </Card>
         </Link>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -111,6 +142,8 @@ export default function CatalogoPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const [query, setQuery] = useState("");
 
   const pageSize = BOOK_PAGE_CATALOG;
@@ -130,6 +163,7 @@ export default function CatalogoPage() {
   useEffect(() => {
     async function loadPage() {
       setLoading(true);
+      setError(null);
       const params = new URLSearchParams({ public: "true" });
       if (query) params.set("q", query);
 
@@ -137,16 +171,21 @@ export default function CatalogoPage() {
         const result = await fetchBooksPage<Book>(params, { page, pageSize });
         setBooks(result.items);
         setTotal(result.total);
-      } catch {
+      } catch (err) {
         setBooks([]);
         setTotal(0);
+        setError(
+          err instanceof Error && err.message === "rate_limit"
+            ? "Muitas consultas em pouco tempo. Aguarde um instante e tente de novo."
+            : "Não foi possível carregar o catálogo. Tente novamente.",
+        );
       }
       setLoading(false);
     }
 
     const timeout = setTimeout(loadPage, 300);
     return () => clearTimeout(timeout);
-  }, [query, page, pageSize]);
+  }, [query, page, pageSize, reloadToken]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -195,6 +234,13 @@ export default function CatalogoPage() {
             {Array.from({ length: pageSize }).map((_, i) => (
               <Skeleton key={i} className="aspect-[2/3] w-full" />
             ))}
+          </div>
+        ) : error ? (
+          <div className="mt-8 space-y-4 text-center">
+            <p className="text-slate-600">{error}</p>
+            <Button type="button" variant="outline" onClick={() => setReloadToken((n) => n + 1)}>
+              Tentar novamente
+            </Button>
           </div>
         ) : books.length === 0 ? (
           <p className="py-12 text-center text-slate-500">Nenhum livro encontrado.</p>

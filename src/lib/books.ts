@@ -85,6 +85,34 @@ export function parseBookPagination(
   return { page, limit, skip: (page - 1) * limit };
 }
 
+/** 0 = capa + sinopse; 1 = um dos dois; 2 = nenhum */
+export function catalogPresentationRank(book: {
+  coverImageUrl?: string | null;
+  synopsis?: string | null;
+}): number {
+  const hasCover = Boolean(book.coverImageUrl?.trim());
+  const hasSynopsis = Boolean(book.synopsis?.trim());
+  if (hasCover && hasSynopsis) return 0;
+  if (hasCover || hasSynopsis) return 1;
+  return 2;
+}
+
+export function compareBooksForCatalogPresentation(
+  a: { title: string; coverImageUrl?: string | null; synopsis?: string | null },
+  b: { title: string; coverImageUrl?: string | null; synopsis?: string | null },
+): number {
+  const rankDiff = catalogPresentationRank(a) - catalogPresentationRank(b);
+  if (rankDiff !== 0) return rankDiff;
+  return a.title.localeCompare(b.title, "pt-BR", { sensitivity: "base" });
+}
+
+export function hasCatalogPresentation(book: {
+  coverImageUrl?: string | null;
+  synopsis?: string | null;
+}): boolean {
+  return catalogPresentationRank(book) === 0;
+}
+
 export type PaginatedBooks<T> = {
   items: T[];
   total: number;
