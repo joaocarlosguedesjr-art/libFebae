@@ -7,12 +7,14 @@ import {
   buildLoanReminderEmailContent,
   buildLoanReturnConfirmationEmailContent,
   buildPasswordResetEmailContent,
+  buildReaderInviteEmailContent,
   buildVerificationEmailContent,
   CATALOG_HREF,
   getAppBaseUrl,
   getPublicBranding,
   LOGO_CID,
 } from "@/lib/branding";
+import { maskEmail } from "@/lib/crypto-payload";
 import { resolveLogoUrl, INSTITUTION_DEFAULTS } from "@/lib/institution";
 import { formatDate } from "@/lib/utils";
 
@@ -144,6 +146,39 @@ export async function sendPasswordResetCodeEmail(to: string, code: string, name:
     html,
     devLabel: "E-MAIL RESET",
     devDetails: [`Código: ${code}`],
+  });
+}
+
+export async function sendReaderInviteEmail(
+  to: string,
+  code: string,
+  name: string,
+  verificationId: string,
+) {
+  const { institution } = await getMailContext();
+  const baseUrl = getAppBaseUrl();
+  const params = new URLSearchParams({
+    id: verificationId,
+    email: maskEmail(to),
+  });
+  const setupUrl = `${baseUrl}/login/redefinir-senha/verificar?${params}`;
+  const catalogUrl = `${baseUrl}${CATALOG_HREF}`;
+  const subject = `Defina sua senha — ${institution}`;
+  const { text, html } = buildReaderInviteEmailContent({
+    name,
+    code,
+    institutionName: institution,
+    setupUrl,
+    catalogUrl,
+  });
+
+  await sendInstitutionEmail({
+    to,
+    subject,
+    text,
+    html,
+    devLabel: "CONVITE LEITOR",
+    devDetails: [`Código: ${code}`, `Link: ${setupUrl}`],
   });
 }
 

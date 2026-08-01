@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { BookOpen, Check, ChevronLeft, User } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, User, UserPlus } from "lucide-react";
 import { SearchBar } from "@/components/search-bar";
 import { BookCover } from "@/components/books/book-cover";
+import {
+  QuickReaderForm,
+  type QuickReaderCreated,
+} from "@/components/loans/quick-reader-form";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { DateInput, isDueDateNotBeforeToday } from "@/components/ui/date-input";
@@ -59,6 +63,7 @@ export function AdminDirectLoanWizard() {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [userId, setUserId] = useState(initialUserId);
+  const [showQuickReader, setShowQuickReader] = useState(false);
 
   const [bookQuery, setBookQuery] = useState("");
   const [books, setBooks] = useState<CatalogBook[]>([]);
@@ -135,10 +140,6 @@ export function AdminDirectLoanWizard() {
   }, [loadBooks]);
 
   useEffect(() => {
-    setBookPage(1);
-  }, [bookQuery]);
-
-  useEffect(() => {
     if (!bookId) {
       setSelectedBook(null);
       setCopies([]);
@@ -182,6 +183,19 @@ export function AdminDirectLoanWizard() {
     setBookId(book.id);
     setSelectedBook(book);
     setStep(3);
+  }
+
+  function handleQuickReaderCreated(reader: QuickReaderCreated) {
+    const option: UserOption = {
+      id: reader.id,
+      name: reader.name,
+      email: reader.email,
+      cpf: reader.cpf,
+    };
+    setUsers((prev) => [option, ...prev.filter((u) => u.id !== option.id)]);
+    setUserId(option.id);
+    setShowQuickReader(false);
+    setStep(2);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -246,49 +260,75 @@ export function AdminDirectLoanWizard() {
 
       {step === 1 && (
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
             <CardTitle>Selecionar leitor</CardTitle>
+            {!showQuickReader && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowQuickReader(true)}
+              >
+                <UserPlus className="h-4 w-4" />
+                Novo leitor
+              </Button>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
-            <SearchBar
-              placeholder="Buscar por nome, e-mail ou CPF..."
-              onSearch={setUserQuery}
-            />
-            {usersLoading ? (
-              <div className="space-y-2">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-14 w-full" />
-                ))}
-              </div>
-            ) : users.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-500">Nenhum leitor encontrado.</p>
+            {showQuickReader ? (
+              <QuickReaderForm
+                onCreated={handleQuickReaderCreated}
+                onCancel={() => setShowQuickReader(false)}
+              />
             ) : (
-              <ul className="max-h-80 space-y-2 overflow-y-auto">
-                {users.map((user) => (
-                  <li key={user.id}>
-                    <button
-                      type="button"
-                      onClick={() => setUserId(user.id)}
-                      className={cn(
-                        "w-full rounded-lg border px-4 py-3 text-left transition",
-                        userId === user.id
-                          ? "border-brand-400 bg-brand-50 ring-1 ring-brand-300"
-                          : "border-slate-200 hover:border-brand-200 hover:bg-slate-50",
-                      )}
-                    >
-                      <p className="font-medium text-slate-900">{user.name}</p>
-                      <p className="text-xs text-slate-500">
-                        {user.email}
-                        {user.cpf ? ` · ${user.cpf}` : ""}
-                      </p>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <SearchBar
+                  placeholder="Buscar por nome, e-mail ou CPF..."
+                  onSearch={setUserQuery}
+                />
+                {usersLoading ? (
+                  <div className="space-y-2">
+                    {Array.from({ length: 4 }).map((_, i) => (
+                      <Skeleton key={i} className="h-14 w-full" />
+                    ))}
+                  </div>
+                ) : users.length === 0 ? (
+                  <div className="space-y-3 py-6 text-center">
+                    <p className="text-sm text-slate-500">Nenhum leitor encontrado.</p>
+                    <Button type="button" variant="outline" onClick={() => setShowQuickReader(true)}>
+                      <UserPlus className="h-4 w-4" />
+                      Cadastrar leitor agora
+                    </Button>
+                  </div>
+                ) : (
+                  <ul className="max-h-80 space-y-2 overflow-y-auto">
+                    {users.map((user) => (
+                      <li key={user.id}>
+                        <button
+                          type="button"
+                          onClick={() => setUserId(user.id)}
+                          className={cn(
+                            "w-full rounded-lg border px-4 py-3 text-left transition",
+                            userId === user.id
+                              ? "border-brand-400 bg-brand-50 ring-1 ring-brand-300"
+                              : "border-slate-200 hover:border-brand-200 hover:bg-slate-50",
+                          )}
+                        >
+                          <p className="font-medium text-slate-900">{user.name}</p>
+                          <p className="text-xs text-slate-500">
+                            {user.email}
+                            {user.cpf ? ` · ${user.cpf}` : ""}
+                          </p>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Button className="w-full sm:w-auto" disabled={!userId} onClick={() => setStep(2)}>
+                  Continuar para o catálogo
+                </Button>
+              </>
             )}
-            <Button className="w-full sm:w-auto" disabled={!userId} onClick={() => setStep(2)}>
-              Continuar para o catálogo
-            </Button>
           </CardContent>
         </Card>
       )}
@@ -310,7 +350,10 @@ export function AdminDirectLoanWizard() {
             )}
             <SearchBar
               placeholder="Buscar por título, autor, ISBN..."
-              onSearch={setBookQuery}
+              onSearch={(value) => {
+                setBookQuery(value);
+                setBookPage(1);
+              }}
             />
             {booksLoading ? (
               <div className="grid gap-3 sm:grid-cols-2">

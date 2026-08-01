@@ -291,6 +291,51 @@ function ctaButton(href: string, label: string) {
   return `<a href="${href}" style="display:block;padding:12px 20px;margin:0 0 10px;background:#8b4f1f;color:#ffffff;text-decoration:none;text-align:center;font-size:14px;font-weight:600;border-radius:8px;">${label}</a>`;
 }
 
+export function buildReaderInviteEmailContent(options: {
+  name: string;
+  code: string;
+  institutionName: string;
+  setupUrl: string;
+  catalogUrl: string;
+}) {
+  const { name, code, institutionName, setupUrl, catalogUrl } = options;
+
+  const text = [
+    institutionName,
+    "",
+    `Olá, ${name}!`,
+    "",
+    `Você foi cadastrado(a) como leitor(a) da ${institutionName}.`,
+    "Para acessar o sistema e acompanhar seus empréstimos, defina uma senha com o código abaixo:",
+    "",
+    code,
+    "",
+    "Este código é válido por 48 horas.",
+    `Definir senha: ${setupUrl}`,
+    "",
+    `Consultar o catálogo: ${catalogUrl}`,
+  ].join("\n");
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#44403c;">Olá, <strong style="color:#1c1917;">${name}</strong>!</p>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#57534e;">
+      Você foi cadastrado(a) como leitor(a) da <strong>${institutionName}</strong>.
+      Para acessar o sistema e acompanhar seus empréstimos, use o código abaixo e defina sua senha:
+    </p>
+    <p style="margin:0 0 20px;text-align:center;font-size:32px;font-weight:700;letter-spacing:10px;color:#8b4f1f;">${code}</p>
+    <p style="margin:0;font-size:13px;color:#78716c;">Este código é válido por <strong>48 horas</strong>.</p>
+  `;
+
+  const html = emailShell(
+    institutionName,
+    "Bem-vindo(a) à biblioteca",
+    bodyHtml,
+    `${ctaButton(setupUrl, "Definir minha senha")}${ctaButton(catalogUrl, "Consultar o catálogo")}`,
+  );
+
+  return { text, html };
+}
+
 export function buildLoanConfirmationEmailContent(options: {
   name: string;
   title: string;

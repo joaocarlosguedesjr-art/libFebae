@@ -84,6 +84,23 @@ export const selfSignupRequestSchema = signupRequestSchema.omit({ role: true }).
   role: z.literal("READER").optional().default("READER"),
 });
 
+/** Cadastro imediato de leitor no balcão (sem senha e sem OTP prévio). */
+export const quickReaderSchema = z.object({
+  name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres"),
+  email: z.string().email("E-mail inválido"),
+  cpf: cpfField,
+  dataSubjectInformed: z
+    .boolean()
+    .refine((v) => v === true, {
+      message: "Confirme que o titular foi informado sobre o tratamento de dados",
+    }),
+  consentConfirmed: z
+    .boolean()
+    .refine((v) => v === true, {
+      message: "Confirme o consentimento conforme a Política de Privacidade",
+    }),
+});
+
 export const profileUpdateSchema = z.object({
   name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres"),
   email: z.string().email("E-mail inválido"),
@@ -229,6 +246,7 @@ export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchem
 export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteSchema>;
 export type UserInput = z.infer<typeof signupRequestSchema>;
 export type SignupVerifyInput = z.infer<typeof signupVerifySchema>;
+export type QuickReaderInput = z.infer<typeof quickReaderSchema>;
 export type BookInput = z.infer<typeof bookSchema>;
 export type CopyInput = z.infer<typeof copySchema>;
 export type LoanInput = z.infer<typeof loanSchema>;

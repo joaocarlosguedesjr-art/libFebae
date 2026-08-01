@@ -8,7 +8,7 @@ export default function NovoEmprestimoPage() {
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader
         title="Emprestar"
-        description="Selecione o leitor e a obra no catálogo — sem aprovação de solicitação"
+        description="Selecione o leitor (ou cadastre um novo no balcão) e a obra no catálogo"
       />
       <Suspense
         fallback={
