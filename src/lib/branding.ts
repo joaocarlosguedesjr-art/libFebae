@@ -305,8 +305,8 @@ export function buildReaderInviteEmailContent(options: {
     "",
     `Olá, ${name}!`,
     "",
-    `Você foi cadastrado(a) como leitor(a) da ${institutionName}.`,
-    "Para acessar o sistema e acompanhar seus empréstimos, defina uma senha com o código abaixo:",
+    `Você foi cadastrado(a) na ${institutionName}.`,
+    "Para acessar o sistema, defina sua senha com o código abaixo — o mesmo fluxo de recuperação de senha:",
     "",
     code,
     "",
@@ -319,8 +319,8 @@ export function buildReaderInviteEmailContent(options: {
   const bodyHtml = `
     <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#44403c;">Olá, <strong style="color:#1c1917;">${name}</strong>!</p>
     <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#57534e;">
-      Você foi cadastrado(a) como leitor(a) da <strong>${institutionName}</strong>.
-      Para acessar o sistema e acompanhar seus empréstimos, use o código abaixo e defina sua senha:
+      Você foi cadastrado(a) na <strong>${institutionName}</strong>.
+      Para acessar o sistema, use o código abaixo e defina sua senha (mesmo fluxo de “esqueci a senha”):
     </p>
     <p style="margin:0 0 20px;text-align:center;font-size:32px;font-weight:700;letter-spacing:10px;color:#8b4f1f;">${code}</p>
     <p style="margin:0;font-size:13px;color:#78716c;">Este código é válido por <strong>48 horas</strong>.</p>
@@ -328,7 +328,7 @@ export function buildReaderInviteEmailContent(options: {
 
   const html = emailShell(
     institutionName,
-    "Bem-vindo(a) à biblioteca",
+    "Defina sua senha de acesso",
     bodyHtml,
     `${ctaButton(setupUrl, "Definir minha senha")}${ctaButton(catalogUrl, "Consultar o catálogo")}`,
   );

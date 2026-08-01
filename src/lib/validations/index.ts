@@ -80,12 +80,18 @@ export const passwordResetCompleteSchema = z.object({
   path: ["confirmPassword"],
 });
 
-export const selfSignupRequestSchema = signupRequestSchema.omit({ role: true }).extend({
-  role: z.literal("READER").optional().default("READER"),
-});
+export const selfSignupRequestSchema = signupRequestSchema
+  .omit({ role: true })
+  .extend({
+    role: z.literal("READER").optional().default("READER"),
+    confirmPassword: z.string().min(6, "Confirme a senha"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "As senhas não coincidem",
+    path: ["confirmPassword"],
+  });
 
-/** Cadastro imediato de leitor no balcão (sem senha e sem OTP prévio). */
-export const quickReaderSchema = z.object({
+const staffRegistrationBaseSchema = z.object({
   name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres"),
   email: z.string().email("E-mail inválido"),
   cpf: cpfField,
@@ -99,6 +105,14 @@ export const quickReaderSchema = z.object({
     .refine((v) => v === true, {
       message: "Confirme o consentimento conforme a Política de Privacidade",
     }),
+});
+
+/** Cadastro imediato de leitor no balcão (sem senha e sem OTP prévio). */
+export const quickReaderSchema = staffRegistrationBaseSchema;
+
+/** Cadastro imediato pelo staff (sem senha; convite por e-mail; sem aprovação). */
+export const staffUserCreateSchema = staffRegistrationBaseSchema.extend({
+  role: z.enum(["ADMIN", "BIBLIOTECARIO", "READER"]).default("READER"),
 });
 
 export const profileUpdateSchema = z.object({
@@ -247,6 +261,7 @@ export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteSch
 export type UserInput = z.infer<typeof signupRequestSchema>;
 export type SignupVerifyInput = z.infer<typeof signupVerifySchema>;
 export type QuickReaderInput = z.infer<typeof quickReaderSchema>;
+export type StaffUserCreateInput = z.infer<typeof staffUserCreateSchema>;
 export type BookInput = z.infer<typeof bookSchema>;
 export type CopyInput = z.infer<typeof copySchema>;
 export type LoanInput = z.infer<typeof loanSchema>;
