@@ -157,10 +157,6 @@ export default function CatalogoPage() {
   }, []);
 
   useEffect(() => {
-    setPage(1);
-  }, [query]);
-
-  useEffect(() => {
     async function loadPage() {
       setLoading(true);
       setError(null);
@@ -223,11 +219,19 @@ export default function CatalogoPage() {
 
       <main className="mx-auto max-w-6xl p-4 md:p-6">
         <p className="mb-4 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
-          Use o botão <strong>Assistente</strong> no canto da tela para buscar obras por tema,
-          autor ou estilo nas sinopses do acervo.
+          A busca abaixo considera o nome da obra, o autor/espírito e o médium. Para procurar
+          por tema ou estilo dentro das sinopses, use o botão <strong>Assistente</strong> no
+          canto da tela.
         </p>
 
-        <SearchBar onSearch={setQuery} defaultValue={query} />
+        <SearchBar
+          placeholder="Buscar por nome da obra, autor/espírito ou médium..."
+          onSearch={(value) => {
+            setQuery(value);
+            setPage(1);
+          }}
+          defaultValue={query}
+        />
 
         {loading ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -32,11 +32,11 @@ export async function GET(request: Request) {
 
     const maxLimit = publicOnly ? BOOK_PAGE_MAX_PUBLIC : BOOK_PAGE_MAX_AUTH;
     const { page, limit, skip } = parseBookPagination(searchParams, maxLimit);
-    const where = q ? buildBookSearchWhere(q) : undefined;
 
     const result = publicOnly
-      ? await listPublicCatalogBooks(where, skip, limit)
+      ? await listPublicCatalogBooks(q, skip, limit)
       : await (async () => {
+          const where = q ? buildBookSearchWhere(q) : undefined;
           const [books, total] = await Promise.all([
             prisma.book.findMany({
               where,

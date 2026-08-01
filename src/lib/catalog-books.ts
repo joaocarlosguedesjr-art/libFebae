@@ -1,4 +1,5 @@
-import type { Prisma } from "@/generated/prisma";
+import { Prisma } from "@/generated/prisma";
+import { buildCatalogSearchFilter, normalizedColumnSql } from "@/lib/catalog-search";
 import { prisma } from "@/lib/prisma";
 
 const catalogBookInclude = {
@@ -11,22 +12,23 @@ type CatalogBookRow = Prisma.BookGetPayload<{ include: typeof catalogBookInclude
 
 /**
  * Lista o catálogo público priorizando obras com capa e sinopse.
- * Sem busca: ordenação no Postgres. Com busca: filtra via Prisma e ordena a página.
+ * A busca considera apenas nome, autor/espírito e médium (ver catalog-search).
+ * Filtro e ordenação rodam no Postgres para não carregar o acervo em memória.
  */
 export async function listPublicCatalogBooks(
-  where: Prisma.BookWhereInput | undefined,
+  query: string,
   skip: number,
   limit: number,
 ): Promise<{ books: CatalogBookRow[]; total: number }> {
-  const total = await prisma.book.count({ where });
+  const filter = buildCatalogSearchFilter(query);
+  const whereSql = filter ? Prisma.sql`WHERE ${filter}` : Prisma.empty;
+
+  const total = await countBooks(whereSql);
   if (total === 0) {
     return { books: [], total: 0 };
   }
 
-  const pageIds = where
-    ? await listIdsWithFilter(where, skip, limit)
-    : await listIdsOrdered(skip, limit);
-
+  const pageIds = await listIdsOrdered(whereSql, skip, limit);
   if (pageIds.length === 0) {
     return { books: [], total };
   }
@@ -44,10 +46,24 @@ export async function listPublicCatalogBooks(
   return { books: ordered, total };
 }
 
-async function listIdsOrdered(skip: number, limit: number): Promise<string[]> {
+async function countBooks(whereSql: Prisma.Sql): Promise<number> {
+  const rows = await prisma.$queryRaw<{ total: bigint }[]>`
+    SELECT COUNT(*)::bigint AS total
+    FROM "Book"
+    ${whereSql}
+  `;
+  return Number(rows[0]?.total ?? 0);
+}
+
+async function listIdsOrdered(
+  whereSql: Prisma.Sql,
+  skip: number,
+  limit: number,
+): Promise<string[]> {
   const rows = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id
     FROM "Book"
+    ${whereSql}
     ORDER BY
       CASE
         WHEN COALESCE(TRIM("coverImageUrl"), '') <> ''
@@ -56,45 +72,9 @@ async function listIdsOrdered(skip: number, limit: number): Promise<string[]> {
           OR COALESCE(TRIM(synopsis), '') <> '' THEN 1
         ELSE 2
       END ASC,
-      title ASC
+      ${normalizedColumnSql("title")} ASC
     LIMIT ${limit}
     OFFSET ${skip}
   `;
   return rows.map((row) => row.id);
-}
-
-async function listIdsWithFilter(
-  where: Prisma.BookWhereInput,
-  skip: number,
-  limit: number,
-): Promise<string[]> {
-  const candidates = await prisma.book.findMany({
-    where,
-    select: {
-      id: true,
-      title: true,
-      coverImageUrl: true,
-      synopsis: true,
-    },
-  });
-
-  candidates.sort((a, b) => {
-    const rankA = presentationRank(a);
-    const rankB = presentationRank(b);
-    if (rankA !== rankB) return rankA - rankB;
-    return a.title.localeCompare(b.title, "pt-BR", { sensitivity: "base" });
-  });
-
-  return candidates.slice(skip, skip + limit).map((book) => book.id);
-}
-
-function presentationRank(book: {
-  coverImageUrl?: string | null;
-  synopsis?: string | null;
-}): number {
-  const hasCover = Boolean(book.coverImageUrl?.trim());
-  const hasSynopsis = Boolean(book.synopsis?.trim());
-  if (hasCover && hasSynopsis) return 0;
-  if (hasCover || hasSynopsis) return 1;
-  return 2;
 }
