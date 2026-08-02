@@ -16,6 +16,8 @@ import * as branding from "@/server/api/branding";
 import * as settings from "@/server/api/settings";
 import * as usersList from "@/server/api/users-list";
 import * as usersMe from "@/server/api/users-me";
+import * as usersQuickReader from "@/server/api/users-quick-reader";
+import * as usersStaffCreate from "@/server/api/users-staff-create";
 import * as usersVerifySend from "@/server/api/users-verify-send";
 import * as usersVerifyResend from "@/server/api/users-verify-resend";
 import * as usersVerifyConfirm from "@/server/api/users-verify-confirm";
@@ -148,6 +150,16 @@ export async function dispatchApi(
   if (root === "users" && second === "me" && path.length === 2) {
     if (method === "GET") return usersMe.GET();
     if (method === "PATCH") return usersMe.PATCH(request);
+    return methodNotAllowed();
+  }
+
+  if (root === "users" && second === "quick-reader" && path.length === 2) {
+    if (method === "POST") return usersQuickReader.POST(request);
+    return methodNotAllowed();
+  }
+
+  if (root === "users" && second === "staff-create" && path.length === 2) {
+    if (method === "POST") return usersStaffCreate.POST(request);
     return methodNotAllowed();
   }
 

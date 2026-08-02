@@ -42,14 +42,14 @@ jobs:
       - name: Instalar dependências
         run: npm ci
 
-      - name: Lint
-        run: npm run lint
-
       - name: Gerar Prisma Client
         run: npx prisma generate
 
       - name: Aplicar migrations
         run: npx prisma migrate deploy
+
+      - name: Lint
+        run: npm run lint
 
       - name: Build
         run: npm run build
