@@ -1,4 +1,4 @@
-import { INSTITUTION_DEFAULTS, resolveLogoUrl } from "@/lib/institution";
+import { resolveLogoUrl } from "@/lib/institution";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { getAppSettings } from "@/lib/settings";
 
