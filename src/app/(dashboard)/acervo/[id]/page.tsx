@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { CopyPlus, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -140,6 +140,12 @@ export default function LivroDetalhePage() {
                 </Button>
               </Link>
             )}
+            <Link href={`/acervo/nova-versao?from=${book.id}`}>
+              <Button size="sm" variant="outline" className="w-full">
+                <CopyPlus className="h-4 w-4" />
+                Nova versão
+              </Button>
+            </Link>
             <Button variant="destructive" size="sm" onClick={deleteBook}>
               <Trash2 className="h-4 w-4" />
             </Button>
