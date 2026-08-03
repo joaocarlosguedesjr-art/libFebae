@@ -254,6 +254,10 @@ model AppConfig {
   institutionLogoUrl         String? @default("/feabe-logo.jpeg")
   /// Quando true, ações do bibliotecário (exceto empréstimo direto) exigem aprovação do admin.
   librarianRequiresApproval  Boolean @default(true)
+  /// Quando true, permite renumerar obras em escala (deslocar números seguintes).
+  shelfScaleRenumberingEnabled Boolean @default(false)
+  /// Quantidade de números reservados entre grupos de autores para novas obras.
+  authorNumberingGap         Int     @default(10)
 }
 
 model ApprovalRequest {
