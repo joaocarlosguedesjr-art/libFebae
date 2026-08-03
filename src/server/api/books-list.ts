@@ -105,8 +105,22 @@ export async function POST(request: Request) {
   });
   if (queued) return queued;
 
+  let data = bookInputToPrismaData(parsed.data);
+  if (data.workNumber == null) {
+    const { allocateWorkNumber } = await import("@/lib/shelf-organization");
+    const allocation = await allocateWorkNumber({
+      author: parsed.data.author,
+      authorGroup: parsed.data.authorGroup,
+    });
+    data = {
+      ...data,
+      workNumber: allocation.workNumber,
+      catalogNumber: data.catalogNumber ?? allocation.catalogNumber,
+    };
+  }
+
   const book = await prisma.book.create({
-    data: bookInputToPrismaData(parsed.data),
+    data,
     include: { copies: true, categories: true },
   });
 

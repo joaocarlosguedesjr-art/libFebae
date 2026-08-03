@@ -34,6 +34,8 @@ export async function getLegalConfig(): Promise<LegalConfig> {
       termsVersion: DEFAULT_TERMS_VERSION,
       institutionLogoUrl: INSTITUTION_DEFAULTS.institutionLogoUrl,
       librarianRequiresApproval: true,
+      shelfScaleRenumberingEnabled: false,
+      authorNumberingGap: 10,
     };
   }
 }

@@ -112,8 +112,22 @@ export async function executeApproval(approvalId: string, adminId: string) {
 
   switch (approval.type) {
     case "BOOK_CREATE": {
+      const input = payload as Parameters<typeof bookInputToPrismaData>[0];
+      let data = bookInputToPrismaData(input);
+      if (data.workNumber == null) {
+        const { allocateWorkNumber } = await import("@/lib/shelf-organization");
+        const allocation = await allocateWorkNumber({
+          author: input.author,
+          authorGroup: input.authorGroup,
+        });
+        data = {
+          ...data,
+          workNumber: allocation.workNumber,
+          catalogNumber: data.catalogNumber ?? allocation.catalogNumber,
+        };
+      }
       const book = await prisma.book.create({
-        data: bookInputToPrismaData(payload as Parameters<typeof bookInputToPrismaData>[0]),
+        data,
         include: { copies: true, categories: true },
       });
       return { type: approval.type, result: book };

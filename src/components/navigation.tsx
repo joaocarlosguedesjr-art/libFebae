@@ -11,6 +11,7 @@ import {
   Repeat,
   Settings,
   Shield,
+  Table2,
   UserCircle,
   Users,
   type LucideIcon,
@@ -33,6 +34,7 @@ type NavItem = {
 const staffNav: NavItem[] = [
   { href: "/dashboard", label: "Início", icon: Home },
   { href: "/acervo", label: "Acervo", icon: BookOpen },
+  { href: "/acervo/organizacao", label: "Organização", icon: Table2 },
   { href: "/emprestimos", label: "Empréstimos", icon: Repeat },
   { href: "/emprestimos/solicitacoes", label: "Solicitações", icon: ClipboardList },
   { href: "/usuarios", label: "Usuários", icon: Users },
@@ -55,7 +57,7 @@ const readerNav: NavItem[] = [
 function useNavItems(role: UserRole) {
   if (!isStaff(role)) return readerNav;
   if (isAdmin(role)) {
-    return [...staffNav.slice(0, 6), ...adminOnlyNav, ...staffNav.slice(6)];
+    return [...staffNav.slice(0, 7), ...adminOnlyNav, ...staffNav.slice(7)];
   }
   return staffNav;
 }

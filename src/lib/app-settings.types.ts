@@ -9,6 +9,8 @@ export type AppSettings = {
   termsVersion: string;
   institutionLogoUrl: string;
   librarianRequiresApproval: boolean;
+  shelfScaleRenumberingEnabled: boolean;
+  authorNumberingGap: number;
 };
 
 export type LegalConfig = AppSettings;

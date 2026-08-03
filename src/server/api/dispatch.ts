@@ -33,6 +33,7 @@ import * as passwordResetVerify from "@/server/api/password-reset-verify";
 import * as passwordResetComplete from "@/server/api/password-reset-complete";
 import * as approvalsList from "@/server/api/approvals-list";
 import * as approvalsId from "@/server/api/approvals-id";
+import * as shelfOrganization from "@/server/api/shelf-organization";
 
 type RouteContext = { params: Promise<Record<string, string>> };
 
@@ -223,6 +224,13 @@ export async function dispatchApi(
   if (root === "approvals" && path.length === 2) {
     if (method === "GET") return approvalsId.GET(request, asParams(ctx(second)));
     if (method === "PATCH") return approvalsId.PATCH(request, asParams(ctx(second)));
+    return methodNotAllowed();
+  }
+
+  if (root === "shelf-organization" && path.length === 1) {
+    if (method === "GET") return shelfOrganization.GET(request);
+    if (method === "PATCH") return shelfOrganization.PATCH(request);
+    if (method === "POST") return shelfOrganization.POST(request);
     return methodNotAllowed();
   }
 

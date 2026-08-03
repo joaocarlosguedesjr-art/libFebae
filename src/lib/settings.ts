@@ -34,6 +34,8 @@ export async function getAppSettings(): Promise<AppSettings> {
     termsVersion: config.termsVersion,
     institutionLogoUrl: resolveLogoUrl(config.institutionLogoUrl),
     librarianRequiresApproval: config.librarianRequiresApproval,
+    shelfScaleRenumberingEnabled: config.shelfScaleRenumberingEnabled,
+    authorNumberingGap: config.authorNumberingGap,
   };
 }
 

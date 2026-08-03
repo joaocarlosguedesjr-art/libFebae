@@ -247,7 +247,17 @@ export const appConfigSchema = z.object({
     .string()
     .min(1, "Informe o caminho da logo")
     .regex(/^\//, "Use caminho relativo começando com /, ex.: /feabe-logo.jpeg"),
-  librarianRequiresApproval: z.boolean().optional().default(true),
+  librarianRequiresApproval: z.boolean().optional(),
+  shelfScaleRenumberingEnabled: z.boolean().optional(),
+  authorNumberingGap: z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((val) => {
+      if (val === undefined || val === "") return undefined;
+      const n = typeof val === "number" ? val : parseInt(String(val), 10);
+      return Number.isNaN(n) ? undefined : n;
+    })
+    .pipe(z.number().int().min(0).max(100).optional()),
 });
 
 export const approvalReviewSchema = z.object({
