@@ -68,6 +68,8 @@ export default function LivroDetalhePage() {
   const [adding, setAdding] = useState(false);
   const [groupInput, setGroupInput] = useState("");
   const [savingGroup, setSavingGroup] = useState(false);
+  const [workNumberInput, setWorkNumberInput] = useState("");
+  const [savingNumber, setSavingNumber] = useState(false);
   const isStaffUser = isStaff(session?.user?.role);
   const isAdminUser = isAdmin(session?.user?.role);
   const availableCopies = book?.copies.filter((c) => c.status === "AVAILABLE").length ?? 0;
@@ -78,6 +80,7 @@ export default function LivroDetalhePage() {
       const data = (await res.json()) as Book;
       setBook(data);
       setGroupInput(data.authorGroup ?? "");
+      setWorkNumberInput(data.workNumber != null ? String(data.workNumber) : "");
     }
     setLoading(false);
   }
@@ -109,6 +112,44 @@ export default function LivroDetalhePage() {
     const result = await handleStaffMutationResponse(res, "Obra excluída");
     if (!result.ok) return;
     if (!result.pending) router.push("/acervo");
+  }
+
+
+  async function saveWorkNumber(nextNumber: number | null) {
+    setSavingNumber(true);
+    const res = await fetch(`/api/books/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workNumber: nextNumber }),
+    });
+    setSavingNumber(false);
+
+    if (!res.ok) {
+      const err = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        occupiedBy?: { id: string; title: string };
+      };
+      if (err.occupiedBy) {
+        toast.error(err.error ?? "Número já ocupado", {
+          action: {
+            label: "Abrir obra",
+            onClick: () => router.push(`/acervo/${err.occupiedBy!.id}`),
+          },
+        });
+      } else {
+        toast.error(err.error ?? "Não foi possível atualizar o número");
+      }
+      return;
+    }
+
+    const updated = (await res.json()) as Book;
+    setBook(updated);
+    setWorkNumberInput(updated.workNumber != null ? String(updated.workNumber) : "");
+    toast.success(
+      updated.workNumber != null
+        ? `Número ${updated.workNumber} atribuído à obra`
+        : "Número liberado. Agora ele pode ser atribuído a outra obra.",
+    );
   }
 
   async function saveAuthorGroup(nextGroup: string | null) {
@@ -199,7 +240,9 @@ export default function LivroDetalhePage() {
               ))}
             </div>
           )}
-          <InfoRow label="Nº da obra" value={book.workNumber ?? book.catalogNumber} />
+          {!isAdminUser && (
+            <InfoRow label="Nº da obra" value={book.workNumber ?? book.catalogNumber} />
+          )}
           {!isAdminUser && (
             <InfoRow label="Grupo autor / espírito" value={book.authorGroup} />
           )}
@@ -224,6 +267,78 @@ export default function LivroDetalhePage() {
           )}
         </CardContent>
       </Card>
+
+
+      {isAdminUser && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Número da obra</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+              <strong>Importante:</strong> o sistema <strong>nunca sobrescreve</strong> um número
+              já ocupado. Para passar um número de uma obra para outra: 1) libere o número na
+              obra atual; 2) atribua o número livre na outra obra.
+            </div>
+            <p className="text-sm text-slate-600">
+              Número atual:{" "}
+              <strong className="font-mono">
+                {book.workNumber != null ? book.workNumber : "sem número (livre)"}
+              </strong>
+            </p>
+            <div className="space-y-2">
+              <Label htmlFor="work-number-admin">Novo número</Label>
+              <Input
+                id="work-number-admin"
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={workNumberInput}
+                disabled={savingNumber}
+                onChange={(e) => setWorkNumberInput(e.target.value)}
+                placeholder="Ex: 120"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={savingNumber || !workNumberInput.trim()}
+                onClick={() => {
+                  const n = parseInt(workNumberInput.trim(), 10);
+                  if (!Number.isInteger(n) || n <= 0) {
+                    toast.error("Informe um número inteiro positivo");
+                    return;
+                  }
+                  if (book.workNumber === n) {
+                    toast.message("A obra já possui este número");
+                    return;
+                  }
+                  void saveWorkNumber(n);
+                }}
+              >
+                {savingNumber ? "Salvando..." : "Atribuir número"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingNumber || book.workNumber == null}
+                onClick={() => {
+                  if (
+                    !confirm(
+                      `Liberar o número ${book.workNumber} desta obra? Ele ficara disponível para outra obra.`,
+                    )
+                  ) {
+                    return;
+                  }
+                  void saveWorkNumber(null);
+                }}
+              >
+                Liberar número atual
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {isAdminUser && (
         <Card>

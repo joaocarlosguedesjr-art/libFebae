@@ -276,6 +276,26 @@ export const bookAuthorGroupSchema = z.object({
     }),
 });
 
+/**
+ * Troca/libera o número da obra — exclusivo do administrador.
+ * `null` libera o número. Nunca sobrescreve um número já ocupado por outra obra.
+ */
+export const bookWorkNumberSchema = z.object({
+  workNumber: z.union([
+    z.null(),
+    z
+      .union([z.string(), z.number()])
+      .transform((val) => {
+        if (val === "" || val == null) return null;
+        const n = typeof val === "number" ? val : parseInt(String(val), 10);
+        return Number.isNaN(n) ? Number.NaN : n;
+      })
+      .refine((n) => n === null || (Number.isInteger(n) && n > 0), {
+        message: "Informe um número de obra válido (inteiro positivo) ou deixe vazio para liberar",
+      }),
+  ]),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteSchema>;
