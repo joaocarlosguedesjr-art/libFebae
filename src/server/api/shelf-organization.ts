@@ -5,6 +5,7 @@ import {
   listOrganizationRows,
   organizationRowsToCsv,
   planAuthorGapRenumbering,
+  suggestNumberingForAuthor,
 } from "@/lib/shelf-organization";
 import { getAppSettings, updateAppSettings } from "@/lib/settings";
 import { denyUnlessAdmin, denyUnlessStaff } from "@/lib/staff-access";
@@ -23,6 +24,14 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const format = searchParams.get("format");
+  const author = searchParams.get("author")?.trim() ?? "";
+  const authorGroup = searchParams.get("authorGroup")?.trim() || null;
+
+  // Consulta de numeração para o cadastro de nova obra
+  if (author) {
+    const suggestion = await suggestNumberingForAuthor({ author, authorGroup });
+    return NextResponse.json(suggestion);
+  }
 
   const [rows, settings, blocks] = await Promise.all([
     listOrganizationRows(),

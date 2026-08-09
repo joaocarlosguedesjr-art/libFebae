@@ -5,7 +5,9 @@ export type BookFormValues = {
   subtitle?: string;
   author: string;
   medium?: string;
+  authorGroup?: string;
   workType?: SpiritWorkType | "";
+  workNumber?: number | string;
   isbn?: string;
   publisher?: string;
   year?: number | string;
@@ -25,6 +27,7 @@ export type SourceBookForVersion = {
   subtitle?: string | null;
   author: string;
   medium?: string | null;
+  authorGroup?: string | null;
   workType?: SpiritWorkType | null;
   publisher?: string | null;
   year?: number | null;
@@ -38,18 +41,15 @@ export type SourceBookForVersion = {
   categories?: { name: string }[];
 };
 
-/**
- * Monta os valores iniciais de uma nova versão a partir de uma obra existente.
- * Limpa campos únicos (ISBN) e destaca edição/ano para revisão.
- */
+/** Monta valores iniciais de nova versão a partir de obra existente. */
 export function buildNewVersionDefaults(source: SourceBookForVersion): BookFormValues {
   return {
     title: source.title,
     subtitle: source.subtitle ?? undefined,
     author: source.author,
     medium: source.medium ?? undefined,
+    authorGroup: source.authorGroup ?? undefined,
     workType: source.workType ?? "",
-    // ISBN é único no banco — nunca reutilizar na nova versão
     isbn: undefined,
     publisher: source.publisher ?? undefined,
     year: undefined,
@@ -72,13 +72,22 @@ export function emptyToUndefined(value: FormDataEntryValue | null) {
 export function bookFormDataToPayload(
   form: FormData,
   categories: string[],
+  extras?: { workNumber?: number | null; authorGroup?: string | null },
 ): Record<string, unknown> {
   return {
     title: form.get("title") as string,
     subtitle: emptyToUndefined(form.get("subtitle")),
     author: form.get("author") as string,
     medium: emptyToUndefined(form.get("medium")),
+    authorGroup:
+      extras?.authorGroup !== undefined
+        ? extras.authorGroup || undefined
+        : emptyToUndefined(form.get("authorGroup")),
     workType: emptyToUndefined(form.get("workType")),
+    workNumber:
+      extras?.workNumber != null && Number.isFinite(extras.workNumber)
+        ? extras.workNumber
+        : emptyToUndefined(form.get("workNumber")),
     isbn: emptyToUndefined(form.get("isbn")),
     publisher: emptyToUndefined(form.get("publisher")),
     year: emptyToUndefined(form.get("year")),

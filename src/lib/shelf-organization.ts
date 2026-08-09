@@ -151,7 +151,7 @@ export async function buildAuthorBlocks(gap?: number): Promise<AuthorBlock[]> {
 
     const freeSlots: number[] = [];
     const occupied = new Set(block.workNumbers);
-    const from = (block.lastWorkNumber ?? 0) + 1;
+    const from = block.firstWorkNumber ?? (block.lastWorkNumber ?? 0) + 1;
     for (let n = from; n <= reservedUntil; n++) {
       if (!occupied.has(n)) freeSlots.push(n);
     }
@@ -223,6 +223,53 @@ export async function allocateWorkNumber(input: {
     workNumber,
     catalogNumber: String(workNumber),
     usedGapSlot: false,
+  };
+}
+
+export type NumberingSuggestion = {
+  authorKey: string;
+  authorLabel: string;
+  matchedBlock: boolean;
+  firstWorkNumber: number | null;
+  lastWorkNumber: number | null;
+  reservedUntil: number | null;
+  worksInBlock: number;
+  availableNumbers: number[];
+  suggestedWorkNumber: number;
+};
+
+/**
+ * Consulta o bloco do autor/grupo e lista números disponíveis para o cadastrante escolher.
+ */
+export async function suggestNumberingForAuthor(input: {
+  author: string;
+  authorGroup?: string | null;
+}): Promise<NumberingSuggestion> {
+  const author = input.author.trim();
+  const authorGroup = input.authorGroup?.trim() || null;
+  const allocation = await allocateWorkNumber({ author, authorGroup });
+  const blocks = await buildAuthorBlocks();
+  const key = authorKeyOf({ author, authorGroup });
+  const block = blocks.find((b) => b.authorKey === key);
+
+  const availableNumbers = block?.freeSlots?.length
+    ? [...block.freeSlots]
+    : [allocation.workNumber];
+
+  if (!availableNumbers.includes(allocation.workNumber)) {
+    availableNumbers.unshift(allocation.workNumber);
+  }
+
+  return {
+    authorKey: key,
+    authorLabel: authorLabelOf({ author, authorGroup }),
+    matchedBlock: Boolean(block),
+    firstWorkNumber: block?.firstWorkNumber ?? null,
+    lastWorkNumber: block?.lastWorkNumber ?? null,
+    reservedUntil: block?.reservedUntil ?? null,
+    worksInBlock: block?.workIds.length ?? 0,
+    availableNumbers: availableNumbers.slice(0, 100),
+    suggestedWorkNumber: allocation.workNumber,
   };
 }
 

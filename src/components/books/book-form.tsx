@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,11 +9,19 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SPIRITIST_GENRES, SPIRIT_WORK_TYPES } from "@/lib/spiritist";
-import {
-  bookFormDataToPayload,
-  type BookFormValues,
-} from "@/lib/book-form";
+import { bookFormDataToPayload, type BookFormValues } from "@/lib/book-form";
 import { handleStaffMutationResponse } from "@/lib/staff-mutation";
+
+type NumberingSuggestion = {
+  authorLabel: string;
+  matchedBlock: boolean;
+  firstWorkNumber: number | null;
+  lastWorkNumber: number | null;
+  reservedUntil: number | null;
+  worksInBlock: number;
+  availableNumbers: number[];
+  suggestedWorkNumber: number;
+};
 
 type BookFormProps = {
   mode?: "create" | "new-version";
@@ -35,11 +43,64 @@ export function BookForm({
   const [categoriesInput, setCategoriesInput] = useState(
     initialValues?.categories?.join(", ") ?? "",
   );
+  const [author, setAuthor] = useState(initialValues?.author ?? "");
+  const [authorGroup, setAuthorGroup] = useState(initialValues?.authorGroup ?? "");
+  const [workNumber, setWorkNumber] = useState<number | "">("");
+  const [numbering, setNumbering] = useState<NumberingSuggestion | null>(null);
+  const [loadingNumbers, setLoadingNumbers] = useState(false);
 
   const isNewVersion = mode === "new-version";
 
+  useEffect(() => {
+    const trimmedAuthor = author.trim();
+    let cancelled = false;
+
+    const timeout = setTimeout(async () => {
+      if (trimmedAuthor.length < 2) {
+        if (!cancelled) {
+          setNumbering(null);
+          setWorkNumber("");
+        }
+        return;
+      }
+
+      setLoadingNumbers(true);
+      const params = new URLSearchParams({ author: trimmedAuthor });
+      if (authorGroup.trim()) params.set("authorGroup", authorGroup.trim());
+      try {
+        const res = await fetch(`/api/shelf-organization?${params}`);
+        if (!res.ok) {
+          if (!cancelled) {
+            setNumbering(null);
+            setWorkNumber("");
+          }
+          return;
+        }
+        const data = (await res.json()) as NumberingSuggestion;
+        if (!cancelled) {
+          setNumbering(data);
+          setWorkNumber(data.suggestedWorkNumber);
+        }
+      } catch {
+        if (!cancelled) {
+          setNumbering(null);
+          setWorkNumber("");
+        }
+      } finally {
+        if (!cancelled) setLoadingNumbers(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [author, authorGroup]);
+
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (workNumber === "" || !Number.isFinite(Number(workNumber))) return;
+
     setSubmitting(true);
 
     const form = new FormData(e.currentTarget);
@@ -48,7 +109,10 @@ export function BookForm({
       .map((c) => c.trim())
       .filter(Boolean);
 
-    const body = bookFormDataToPayload(form, categories);
+    const body = bookFormDataToPayload(form, categories, {
+      workNumber: Number(workNumber),
+      authorGroup: authorGroup.trim() || null,
+    });
 
     const res = await fetch("/api/books", {
       method: "POST",
@@ -111,7 +175,8 @@ export function BookForm({
               id="author"
               name="author"
               required
-              defaultValue={initialValues?.author ?? ""}
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
               placeholder="Autor espiritual ou codificador (ex: Allan Kardec, André Luiz)"
             />
           </div>
@@ -123,6 +188,19 @@ export function BookForm({
               defaultValue={initialValues?.medium ?? ""}
               placeholder="Ex: Francisco Cândido Xavier (quando psicografado)"
             />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="authorGroup">Grupo autor / espírito</Label>
+            <Input
+              id="authorGroup"
+              name="authorGroup"
+              value={authorGroup}
+              onChange={(e) => setAuthorGroup(e.target.value)}
+              placeholder="Ex: André Luiz — define o bloco de numeração"
+            />
+            <p className="text-xs text-slate-500">
+              Se preenchido, a consulta de números usa o grupo; senão, usa o autor.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="workType">Tipo de obra</Label>
@@ -139,6 +217,80 @@ export function BookForm({
               ))}
             </Select>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Número da obra no acervo</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {author.trim().length < 2 ? (
+            <p className="text-sm text-slate-500">
+              Informe o autor (e o grupo, se houver) para consultar o bloco correspondente
+              e escolher o número.
+            </p>
+          ) : loadingNumbers ? (
+            <p className="text-sm text-slate-500">Consultando numeração do bloco...</p>
+          ) : numbering ? (
+            <>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                {numbering.matchedBlock ? (
+                  <>
+                    Bloco: <strong>{numbering.authorLabel}</strong>
+                    {` · `}
+                    {numbering.worksInBlock} obras
+                    {numbering.firstWorkNumber != null && numbering.lastWorkNumber != null && (
+                      <>
+                        {` · `}
+                        faixa {numbering.firstWorkNumber}–{numbering.lastWorkNumber}
+                      </>
+                    )}
+                    {numbering.reservedUntil != null && (
+                      <>
+                        {` · `}
+                        reservado até {numbering.reservedUntil}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    Sem bloco prévio para <strong>{numbering.authorLabel}</strong>. Sugestão:{` · `}
+                    número <strong>{numbering.suggestedWorkNumber}</strong>.
+                  </>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="workNumber">Número a usar *</Label>
+                <Select
+                  id="workNumber"
+                  name="workNumber"
+                  required
+                  value={workNumber === "" ? "" : String(workNumber)}
+                  onChange={(e) =>
+                    setWorkNumber(e.target.value ? Number(e.target.value) : "")
+                  }
+                >
+                  <option value="" disabled>
+                    Selecione um número disponível
+                  </option>
+                  {numbering.availableNumbers.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                      {n === numbering.suggestedWorkNumber ? " (sugerido)" : ""}
+                    </option>
+                  ))}
+                </Select>
+                <p className="text-xs text-slate-500">
+                  A obra entrará no bloco com o número escolhido.
+                </p>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate-500">
+              Não foi possível consultar a numeração. Tente novamente.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -237,13 +389,10 @@ export function BookForm({
                 name="isbn"
                 inputMode="numeric"
                 defaultValue={initialValues?.isbn ?? ""}
-                placeholder={isNewVersion ? "ISBN desta versão (se houver)" : undefined}
+                placeholder={
+                  isNewVersion ? "ISBN desta versão (se houver)" : undefined
+                }
               />
-              {isNewVersion && (
-                <p className="text-xs text-slate-500">
-                  Deixe em branco se ainda não houver ISBN. Não use o da obra original.
-                </p>
-              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="language">Idioma</Label>
@@ -273,9 +422,6 @@ export function BookForm({
               defaultValue={initialValues?.coverImageUrl ?? ""}
               placeholder="https://exemplo.com/capa.jpg"
             />
-            <p className="text-xs text-slate-500">
-              Link HTTPS público da imagem (ex.: site da editora).
-            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="synopsis">Sinopse / Apresentação</Label>
@@ -308,7 +454,10 @@ export function BookForm({
         >
           Cancelar
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button
+          type="submit"
+          disabled={submitting || workNumber === "" || loadingNumbers}
+        >
           {submitting
             ? "Salvando..."
             : submitLabel ?? (isNewVersion ? "Salvar nova versão" : "Salvar obra")}

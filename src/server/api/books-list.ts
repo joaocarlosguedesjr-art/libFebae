@@ -106,7 +106,24 @@ export async function POST(request: Request) {
   if (queued) return queued;
 
   let data = bookInputToPrismaData(parsed.data);
-  if (data.workNumber == null) {
+  if (data.workNumber != null) {
+    const taken = await prisma.book.findFirst({
+      where: { workNumber: data.workNumber },
+      select: { id: true, title: true },
+    });
+    if (taken) {
+      return NextResponse.json(
+        {
+          error: `O número de obra ${data.workNumber} já está em uso (${taken.title}). Escolha outro.`,
+        },
+        { status: 400 },
+      );
+    }
+    data = {
+      ...data,
+      catalogNumber: data.catalogNumber ?? String(data.workNumber),
+    };
+  } else {
     const { allocateWorkNumber } = await import("@/lib/shelf-organization");
     const allocation = await allocateWorkNumber({
       author: parsed.data.author,
