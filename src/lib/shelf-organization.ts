@@ -298,46 +298,89 @@ export async function applyAuthorGapRenumbering(gap = DEFAULT_AUTHOR_NUMBERING_G
   }
 
   const plan = await planAuthorGapRenumbering(gap);
+  if (plan.length === 0) {
+    return {
+      updatedBooks: 0,
+      gap,
+      range: { from: 0, to: 0 },
+    };
+  }
 
-  await prisma.$transaction(async (tx) => {
-    for (const item of plan) {
-      const book = await tx.book.findUnique({
-        where: { id: item.bookId },
-        include: { copies: { orderBy: [{ legacyNumber: "asc" }, { code: "asc" }] } },
-      });
-      if (!book) continue;
-
-      const catalogNumber = String(item.toWorkNumber);
-      await tx.book.update({
-        where: { id: book.id },
-        data: {
-          workNumber: item.toWorkNumber,
-          catalogNumber,
+  // workNumber, catalogNumber e copy.code são UNIQUE. Renumerar in-place
+  // colide (ex.: obra 5 → 1 enquanto a obra 1 ainda existe). Por isso:
+  // 1) zera números e codes temporários; 2) aplica os valores finais.
+  await prisma.$transaction(
+    async (tx) => {
+      const books = await tx.book.findMany({
+        where: { id: { in: plan.map((item) => item.bookId) } },
+        include: {
+          copies: { orderBy: [{ legacyNumber: "asc" }, { code: "asc" }] },
         },
       });
+      const bookById = new Map(books.map((book) => [book.id, book]));
 
-      if (book.copies.length === 1) {
-        await tx.copy.update({
-          where: { id: book.copies[0].id },
-          data: { code: catalogNumber },
-        });
-      } else if (book.copies.length > 1) {
-        for (let i = 0; i < book.copies.length; i++) {
+      for (const item of plan) {
+        const book = bookById.get(item.bookId);
+        if (!book) continue;
+
+        for (const copy of book.copies) {
           await tx.copy.update({
-            where: { id: book.copies[i].id },
-            data: { code: `${catalogNumber}.${i + 1}` },
+            where: { id: copy.id },
+            data: { code: `__renum_${copy.id}` },
           });
         }
+
+        await tx.book.update({
+          where: { id: book.id },
+          data: {
+            workNumber: null,
+            catalogNumber: null,
+          },
+        });
       }
-    }
-  });
+
+      for (const item of plan) {
+        const book = bookById.get(item.bookId);
+        if (!book) continue;
+
+        const catalogNumber = String(item.toWorkNumber);
+        await tx.book.update({
+          where: { id: book.id },
+          data: {
+            workNumber: item.toWorkNumber,
+            catalogNumber,
+          },
+        });
+
+        if (book.copies.length === 1) {
+          await tx.copy.update({
+            where: { id: book.copies[0].id },
+            data: { code: catalogNumber },
+          });
+        } else if (book.copies.length > 1) {
+          for (let i = 0; i < book.copies.length; i++) {
+            await tx.copy.update({
+              where: { id: book.copies[i].id },
+              data: { code: `${catalogNumber}.${i + 1}` },
+            });
+          }
+        }
+      }
+    },
+    {
+      // ~900 obras + exemplares: precisa de mais que o timeout padrão (5s).
+      timeout: 180_000,
+      maxWait: 20_000,
+    },
+  );
 
   return {
     updatedBooks: plan.length,
     gap,
-    range: plan.length
-      ? { from: plan[0].toWorkNumber, to: plan[plan.length - 1].toWorkNumber }
-      : { from: 0, to: 0 },
+    range: {
+      from: plan[0].toWorkNumber,
+      to: plan[plan.length - 1].toWorkNumber,
+    },
   };
 }
 

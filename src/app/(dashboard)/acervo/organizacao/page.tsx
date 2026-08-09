@@ -240,7 +240,9 @@ export default function OrganizacaoAcervoPage() {
                 disabled={applying || !scaleEnabled}
                 onClick={() => void applyGapSpacing()}
               >
-                {applying ? "Aplicando..." : `Aplicar espaçamento de ${gap} entre autores`}
+                {applying
+                  ? "Aplicando (pode levar alguns minutos)..."
+                  : `Aplicar espaçamento de ${gap} entre autores`}
               </Button>
               <Link href="/acervo/novo">
                 <Button type="button" variant="ghost">
