@@ -109,6 +109,7 @@ async function loadPendingBooks(options: CliOptions): Promise<BookEnrichmentInpu
       author: true,
       medium: true,
       authorGroup: true,
+      isbn: true,
       synopsis: true,
       coverImageUrl: true,
     },
@@ -123,6 +124,7 @@ async function loadPendingBooks(options: CliOptions): Promise<BookEnrichmentInpu
       author: b.author,
       medium: b.medium,
       authorGroup: b.authorGroup,
+      isbn: b.isbn,
       synopsis: b.synopsis,
       coverImageUrl: b.coverImageUrl,
     }));

@@ -55,4 +55,15 @@ next-env.d.ts
 /data/book-enrichment-*.json
 /data/book-enrichment-*.csv
 /data/book-enrichment-*.log
+/data/enrich-*.txt
+/data/enrich-*.log
+/data/enrich-*.csv
+/data/enrich-*.json
+/data/livros-sem-capa.csv
+/data/pendencias-enrichment.*
+/data/template-organizacao-acervo*.csv
+
+# accidental scratch files
+/b.workNumber!
+/console.log(x.workNumber
 

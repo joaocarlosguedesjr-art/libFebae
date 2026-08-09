@@ -26,6 +26,7 @@ const sampleBook: BookEnrichmentInput = {
   author: "André Luiz",
   medium: "Francisco Cândido Xavier",
   authorGroup: "André Luiz",
+  isbn: null,
   synopsis: null,
   coverImageUrl: null,
 };

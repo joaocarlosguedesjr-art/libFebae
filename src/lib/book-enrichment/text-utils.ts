@@ -36,6 +36,18 @@ export function stripEditionNoise(title: string): string {
     .trim();
 }
 
+/** Compara tokens com tolerância a plural simples em PT (missionario/missionarios). */
+function tokensRoughlyEqual(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (a.length < 4 || b.length < 4) return false;
+  const stem = (t: string) => (t.endsWith("s") && t.length > 4 ? t.slice(0, -1) : t);
+  return stem(a) === stem(b);
+}
+
+function tokenInList(token: string, list: string[]): boolean {
+  return list.some((other) => tokensRoughlyEqual(token, other));
+}
+
 /** Retorna score 0–100 de similaridade do título (estrito contra falsos positivos). */
 export function titleSimilarityScore(expectedTitle: string, candidate: string): number {
   const expected = stripEditionNoise(expectedTitle);
@@ -48,22 +60,33 @@ export function titleSimilarityScore(expectedTitle: string, candidate: string): 
   const candidateTokens = candidateClean.split(" ").filter(Boolean);
   if (expectedTokens.length === 0 || candidateTokens.length === 0) return 0;
 
-  // Exige que o título esperado ocupe a maior parte do candidato
-  // (evita "Desobsessão" casar com "Estudando a Desobsessão").
-  const tokenScore = tokenSimilarity(expected, candidateClean);
-  const coverage =
-    expectedTokens.filter((token) => candidateTokens.includes(token)).length /
-    expectedTokens.length;
+  const matchedExpected = expectedTokens.filter((token) =>
+    tokenInList(token, candidateTokens)
+  ).length;
+  const matchedCandidate = candidateTokens.filter((token) =>
+    tokenInList(token, expectedTokens)
+  ).length;
+  const coverage = matchedExpected / expectedTokens.length;
+  const tokenScore =
+    (matchedExpected + matchedCandidate) /
+    (expectedTokens.length + candidateTokens.length);
   const extraRatio =
     Math.max(0, candidateTokens.length - expectedTokens.length) /
     Math.max(expectedTokens.length, 1);
 
+  // Exige que o título esperado ocupe a maior parte do candidato
+  // (evita "Desobsessão" casar com "Estudando a Desobsessão").
   if (coverage >= 0.9 && extraRatio <= 0.5 && tokenScore >= 0.7) {
     return Math.round(Math.min(98, tokenScore * 100));
   }
 
   if (candidateClean.startsWith(expected + " ") && extraRatio <= 0.6) {
     return 96;
+  }
+
+  // Plural/singular quase idêntico (ex.: Missionário ↔ Missionários da Luz)
+  if (coverage >= 0.85 && extraRatio <= 0.35) {
+    return Math.round(Math.min(96, Math.max(tokenScore * 100, 90)));
   }
 
   return Math.round(tokenScore * 100);
@@ -113,6 +136,7 @@ export function nameAppearsInText(name: string, text: string): boolean {
 export function cleanExtractedSynopsis(value: string): string {
   return value
     .replace(/^\s*descri[cç][aã]o\s+r[aá]pida\s*/i, "")
+    .replace(/^\s*detalhes\s*/i, "")
     .replace(/\s+/g, " ")
     .trim();
 }

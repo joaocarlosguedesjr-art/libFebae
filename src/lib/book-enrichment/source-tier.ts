@@ -2,6 +2,7 @@ import type { SourceTier } from "./types";
 
 const TIER1_HOSTS = [
   "livrariaespirita.org.br",
+  "febrasil.org.br",
   "febnet.org.br",
   "febeditora.com.br",
   "ide.espirito.org.br",
@@ -14,7 +15,10 @@ const TIER2_HOSTS = [
   "pt.wikipedia.org",
   "wikipedia.org",
   "upload.wikimedia.org",
+  "archive.org",
+  "ia800708.us.archive.org",
   "livrariafeb.com.br",
+  "febrasil.org.br",
   "amazon.com.br",
   "amazon.com",
   "mercadolivre.com.br",

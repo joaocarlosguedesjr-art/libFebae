@@ -113,14 +113,18 @@ function extractFromJsonLd(html: string): { synopsis: string | null; cover: stri
 
 function extractSynopsisFromBody(html: string): string | null {
   const sectionPatterns = [
-    /<(?:div|section|p)[^>]*class=["'][^"']*(?:sinopse|resumo|description|descricao)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section|p)>/gi,
-    /<h[23][^>]*>\s*(?:Sinopse|Resumo|Apresentação)\s*<\/h[23]>\s*<p[^>]*>([\s\S]*?)<\/p>/gi,
+    /<(?:div|section)[^>]*class=["'][^"']*product\s+attribute\s+(?:description|overview)[^"']*["'][^>]*>[\s\S]*?<div[^>]*class=["'][^"']*value[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi,
+    /<(?:div|section)[^>]*(?:id|class)=["'][^"']*(?:description|product-description|descricao|sinopse)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section)>/gi,
+    /<(?:div|section|p)[^>]*class=["'][^"']*(?:sinopse|resumo|description|descricao|overview)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section|p)>/gi,
+    /<h[23][^>]*>\s*(?:Sinopse|Resumo|Apresentação|Descrição)\s*<\/h[23]>\s*([\s\S]{20,2500}?)(?=<h[23]|<\/div|$)/gi,
+    /itemprop=["']description["'][^>]*>([\s\S]*?)<\//gi,
   ];
 
   for (const pattern of sectionPatterns) {
-    const match = pattern.exec(html);
-    if (match?.[1]) {
-      const text = stripHtmlTags(match[1]);
+    pattern.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(html)) !== null) {
+      const text = stripHtmlTags(match[1] ?? "");
       if (text.length >= SYNOPSIS_MIN_LENGTH) return text;
     }
   }
@@ -160,13 +164,22 @@ function acceptSynopsis(value: string | null): string | null {
 
 function extractProductImage(html: string): string | null {
   const patterns = [
-    /(?:data-zoom-image|data-src)=["']([^"']+\/media\/catalog\/product\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
-    /src=["']([^"']+\/media\/catalog\/product\/cache\/[^"']+\/(?:image|thumbnail)\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
+    /(?:data-zoom-image|data-src|data-image)=["']([^"']+\/media\/catalog\/product\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
+    /srcset=["']([^"'\s]+\/media\/catalog\/product\/[^"'\s]+\.(?:jpg|jpeg|png|webp)[^"'\s]*)/i,
+    /["'](?:full|img|src|large|medium)["']\s*:\s*["']([^"']+\/media\/catalog\/product\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
+    /src=["']([^"']+\/media\/catalog\/product\/cache\/[^"']+\/(?:image|thumbnail|small_image)\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
     /src=["']([^"']+\/media\/catalog\/product\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
+    /(?:og:image|twitter:image)[^>]+content=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i,
+    /cdn[^"'\s]*\/(?:media\/)?catalog\/product\/[^"'\s]+\.(?:jpg|jpeg|png|webp)/i,
   ];
   for (const pattern of patterns) {
     const match = pattern.exec(html);
-    if (match?.[1] && !match[1].includes("placeholder")) return match[1];
+    const raw = match?.[1] ?? match?.[0];
+    if (raw && !/placeholder|spacer|blank|loading/i.test(raw)) {
+      return raw.startsWith("http") || raw.startsWith("//") || raw.startsWith("/")
+        ? raw
+        : null;
+    }
   }
   return null;
 }

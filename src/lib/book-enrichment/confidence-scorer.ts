@@ -27,13 +27,19 @@ export function scoreSource(input: ScoreInput): EnrichmentSource {
     titleSimilarityScore(book.title, input.pageText)
   );
 
+  // Em obras espíritas o catálogo guarda o espírito em `author` e o médium à parte;
+  // fontes como Open Library costumam listar só o médium.
   const authorMatch =
     nameAppearsInText(book.author, input.pageText) ||
-    (book.authorGroup ? nameAppearsInText(book.authorGroup, input.pageText) : false);
+    (book.authorGroup ? nameAppearsInText(book.authorGroup, input.pageText) : false) ||
+    (book.medium ? nameAppearsInText(book.medium, input.pageText) : false);
 
   const mediumMatch = book.medium
     ? nameAppearsInText(book.medium, input.pageText)
     : true;
+
+  const spiritAuthorMatch = nameAppearsInText(book.author, input.pageText);
+  const mediumAsAuthorOnly = Boolean(book.medium) && authorMatch && !spiritAuthorMatch;
 
   const titleComponent = titleScore * 0.4;
   const authorComponent = authorMatch ? 20 : 0;
@@ -56,7 +62,12 @@ export function scoreSource(input: ScoreInput): EnrichmentSource {
     confidence = Math.min(confidence, 50);
   }
 
-  if (book.medium && !mediumMatch) {
+  // Título forte + só médium (sem espírito) ainda é aceitável para capa, com teto um pouco menor.
+  if (mediumAsAuthorOnly && titleScore < 95) {
+    confidence = Math.min(confidence, 85);
+  }
+
+  if (book.medium && !mediumMatch && !spiritAuthorMatch) {
     confidence = Math.min(confidence, 55);
   }
 

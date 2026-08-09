@@ -39,7 +39,9 @@
     "catalog:enrich-web:apply:dry": "node scripts/with-env.mjs tsx scripts/apply-book-enrichment.ts --dry-run",
     "catalog:enrich-web:chico": "node scripts/with-env.mjs tsx scripts/enrich-books-web.ts --medium chico",
     "catalog:enrich-web:chico:plan": "node scripts/with-env.mjs tsx scripts/enrich-books-web.ts --medium chico --plan",
-    "catalog:enrich-web:chico:resume": "node scripts/with-env.mjs tsx scripts/enrich-books-web.ts --medium chico --resume"
+    "catalog:enrich-web:chico:resume": "node scripts/with-env.mjs tsx scripts/enrich-books-web.ts --medium chico --resume",
+    "catalog:org-template": "node scripts/with-env.mjs tsx scripts/generate-organization-template.ts",
+    "catalog:org-template:blank": "node scripts/with-env.mjs tsx scripts/generate-organization-template.ts --blank"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",

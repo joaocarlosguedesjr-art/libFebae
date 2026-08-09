@@ -14,6 +14,7 @@ export type BookEnrichmentInput = {
   author: string;
   medium: string | null;
   authorGroup: string | null;
+  isbn: string | null;
   synopsis: string | null;
   coverImageUrl: string | null;
 };
