@@ -1,9 +1,9 @@
 import { auth } from "@/lib/auth";
 import { bookInputToPrismaData } from "@/lib/books";
 import { prisma } from "@/lib/prisma";
-import { bookSchema } from "@/lib/validations";
+import { bookAuthorGroupSchema, bookSchema } from "@/lib/validations";
 import { sanitizeCoverImageUrl } from "@/lib/safe-image-url";
-import { denyUnlessStaff, maybeQueueApproval } from "@/lib/staff-access";
+import { denyUnlessAdmin, denyUnlessStaff, maybeQueueApproval } from "@/lib/staff-access";
 import { NextResponse } from "next/server";
 
 type Params = { params: Promise<{ id: string }> };
@@ -87,6 +87,43 @@ export async function PUT(request: Request, { params }: Params) {
           }
         : undefined,
     },
+    include: { copies: true, categories: true },
+  });
+
+  return NextResponse.json({
+    ...book,
+    coverImageUrl: sanitizeCoverImageUrl(book.coverImageUrl),
+  });
+}
+
+/** Atualiza apenas o grupo autor/espírito — somente ADMIN. */
+export async function PATCH(request: Request, { params }: Params) {
+  const session = await auth();
+  const denied = denyUnlessAdmin(session);
+  if (denied) return denied;
+
+  const { id } = await params;
+  const body = await request.json().catch(() => ({}));
+  const parsed = bookAuthorGroupSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Dados inválidos" },
+      { status: 400 },
+    );
+  }
+
+  const existing = await prisma.book.findUnique({
+    where: { id },
+    select: { id: true, title: true, authorGroup: true },
+  });
+  if (!existing) {
+    return NextResponse.json({ error: "Livro não encontrado" }, { status: 404 });
+  }
+
+  const book = await prisma.book.update({
+    where: { id },
+    data: { authorGroup: parsed.data.authorGroup },
     include: { copies: true, categories: true },
   });
 

@@ -74,6 +74,7 @@ export async function dispatchApi(
   if (root === "books" && path.length === 2) {
     if (method === "GET") return booksId.GET(request, asParams(ctx(second)));
     if (method === "PUT") return booksId.PUT(request, asParams(ctx(second)));
+    if (method === "PATCH") return booksId.PATCH(request, asParams(ctx(second)));
     if (method === "DELETE") return booksId.DELETE(request, asParams(ctx(second)));
     return methodNotAllowed();
   }

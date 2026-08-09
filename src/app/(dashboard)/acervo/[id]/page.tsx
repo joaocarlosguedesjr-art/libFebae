@@ -15,7 +15,7 @@ import { CopyStatus, SpiritWorkType } from "@/generated/prisma";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { formatBookCredit, formatWorkType } from "@/lib/spiritist";
-import { isStaff } from "@/lib/roles";
+import { isAdmin, isStaff } from "@/lib/roles";
 import { handleStaffMutationResponse } from "@/lib/staff-mutation";
 
 type Copy = {
@@ -66,12 +66,19 @@ export default function LivroDetalhePage() {
   const [loading, setLoading] = useState(true);
   const [newCode, setNewCode] = useState("");
   const [adding, setAdding] = useState(false);
+  const [groupInput, setGroupInput] = useState("");
+  const [savingGroup, setSavingGroup] = useState(false);
   const isStaffUser = isStaff(session?.user?.role);
+  const isAdminUser = isAdmin(session?.user?.role);
   const availableCopies = book?.copies.filter((c) => c.status === "AVAILABLE").length ?? 0;
 
   async function loadBook() {
     const res = await fetch(`/api/books/${id}`);
-    if (res.ok) setBook(await res.json());
+    if (res.ok) {
+      const data = (await res.json()) as Book;
+      setBook(data);
+      setGroupInput(data.authorGroup ?? "");
+    }
     setLoading(false);
   }
 
@@ -102,6 +109,31 @@ export default function LivroDetalhePage() {
     const result = await handleStaffMutationResponse(res, "Obra excluída");
     if (!result.ok) return;
     if (!result.pending) router.push("/acervo");
+  }
+
+  async function saveAuthorGroup(nextGroup: string | null) {
+    setSavingGroup(true);
+    const res = await fetch(`/api/books/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ authorGroup: nextGroup }),
+    });
+    setSavingGroup(false);
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      toast.error((err as { error?: string }).error ?? "Não foi possível atualizar o grupo");
+      return;
+    }
+
+    const updated = (await res.json()) as Book;
+    setBook(updated);
+    setGroupInput(updated.authorGroup ?? "");
+    toast.success(
+      updated.authorGroup
+        ? "Grupo de autor atualizado"
+        : "Obra removida do grupo",
+    );
   }
 
   if (loading) {
@@ -168,7 +200,9 @@ export default function LivroDetalhePage() {
             </div>
           )}
           <InfoRow label="Nº da obra" value={book.workNumber ?? book.catalogNumber} />
-          <InfoRow label="Grupo autor / espírito" value={book.authorGroup} />
+          {!isAdminUser && (
+            <InfoRow label="Grupo autor / espírito" value={book.authorGroup} />
+          )}
           <InfoRow label="Coleção / Série" value={book.collection} />
           <InfoRow label="Editora" value={book.publisher} />
           <InfoRow label="Ano" value={book.year} />
@@ -190,6 +224,63 @@ export default function LivroDetalhePage() {
           )}
         </CardContent>
       </Card>
+
+      {isAdminUser && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Grupo autor / espírito</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-slate-600">
+              O grupo define como a obra entra na numeração por autor na organização do
+              acervo. Remover o grupo faz a obra ser tratada pelo autor individual.
+            </p>
+            {book.authorGroup ? (
+              <p className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-900">
+                Grupo atual: <strong>{book.authorGroup}</strong>
+              </p>
+            ) : (
+              <p className="text-sm text-slate-500">Esta obra não está em nenhum grupo.</p>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="author-group">Novo grupo (opcional)</Label>
+              <Input
+                id="author-group"
+                value={groupInput}
+                disabled={savingGroup}
+                onChange={(e) => setGroupInput(e.target.value)}
+                placeholder="Ex: André Luiz · deixe vazio para remover"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={savingGroup}
+                onClick={() => void saveAuthorGroup(groupInput.trim() || null)}
+              >
+                {savingGroup ? "Salvando..." : "Salvar grupo"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingGroup || !book.authorGroup}
+                onClick={() => {
+                  if (
+                    !confirm(
+                      `Remover "${book.title}" do grupo "${book.authorGroup}"?`,
+                    )
+                  ) {
+                    return;
+                  }
+                  void saveAuthorGroup(null);
+                }}
+              >
+                Remover do grupo
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>

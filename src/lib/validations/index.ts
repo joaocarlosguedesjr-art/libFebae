@@ -265,6 +265,17 @@ export const approvalReviewSchema = z.object({
   adminNote: z.string().max(500).optional(),
 });
 
+/** Atualização do grupo autor/espírito — exclusivo do administrador. */
+export const bookAuthorGroupSchema = z.object({
+  authorGroup: z
+    .union([z.string(), z.null()])
+    .transform((value) => {
+      if (value == null) return null;
+      const trimmed = value.trim();
+      return trimmed === "" ? null : trimmed;
+    }),
+});
+
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
 export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteSchema>;
