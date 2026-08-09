@@ -28,7 +28,14 @@ export async function PATCH(request: Request) {
     );
   }
 
-  const { institutionAddress, dpoName, librarianRequiresApproval, ...rest } = parsed.data;
+  const {
+    institutionAddress,
+    dpoName,
+    librarianRequiresApproval,
+    shelfScaleRenumberingEnabled,
+    authorNumberingGap,
+    ...rest
+  } = parsed.data;
   const current = await getAppSettings();
 
   const settingsData = {
@@ -39,6 +46,14 @@ export async function PATCH(request: Request) {
       session!.user.role === "ADMIN"
         ? (librarianRequiresApproval ?? current.librarianRequiresApproval)
         : current.librarianRequiresApproval,
+    shelfScaleRenumberingEnabled:
+      session!.user.role === "ADMIN"
+        ? (shelfScaleRenumberingEnabled ?? current.shelfScaleRenumberingEnabled)
+        : current.shelfScaleRenumberingEnabled,
+    authorNumberingGap:
+      session!.user.role === "ADMIN"
+        ? (authorNumberingGap ?? current.authorNumberingGap)
+        : current.authorNumberingGap,
   };
 
   if (session!.user.role === "ADMIN") {
@@ -54,6 +69,8 @@ export async function PATCH(request: Request) {
       termsVersion: settings.termsVersion,
       institutionLogoUrl: settings.institutionLogoUrl,
       librarianRequiresApproval: settings.librarianRequiresApproval,
+      shelfScaleRenumberingEnabled: settings.shelfScaleRenumberingEnabled,
+      authorNumberingGap: settings.authorNumberingGap,
     });
   }
 
@@ -77,5 +94,7 @@ export async function PATCH(request: Request) {
     termsVersion: settings.termsVersion,
     institutionLogoUrl: settings.institutionLogoUrl,
     librarianRequiresApproval: settings.librarianRequiresApproval,
+    shelfScaleRenumberingEnabled: settings.shelfScaleRenumberingEnabled,
+    authorNumberingGap: settings.authorNumberingGap,
   });
 }

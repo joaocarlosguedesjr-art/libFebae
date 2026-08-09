@@ -16,6 +16,8 @@ import * as branding from "@/server/api/branding";
 import * as settings from "@/server/api/settings";
 import * as usersList from "@/server/api/users-list";
 import * as usersMe from "@/server/api/users-me";
+import * as usersQuickReader from "@/server/api/users-quick-reader";
+import * as usersStaffCreate from "@/server/api/users-staff-create";
 import * as usersVerifySend from "@/server/api/users-verify-send";
 import * as usersVerifyResend from "@/server/api/users-verify-resend";
 import * as usersVerifyConfirm from "@/server/api/users-verify-confirm";
@@ -31,6 +33,7 @@ import * as passwordResetVerify from "@/server/api/password-reset-verify";
 import * as passwordResetComplete from "@/server/api/password-reset-complete";
 import * as approvalsList from "@/server/api/approvals-list";
 import * as approvalsId from "@/server/api/approvals-id";
+import * as shelfOrganization from "@/server/api/shelf-organization";
 
 type RouteContext = { params: Promise<Record<string, string>> };
 
@@ -151,6 +154,16 @@ export async function dispatchApi(
     return methodNotAllowed();
   }
 
+  if (root === "users" && second === "quick-reader" && path.length === 2) {
+    if (method === "POST") return usersQuickReader.POST(request);
+    return methodNotAllowed();
+  }
+
+  if (root === "users" && second === "staff-create" && path.length === 2) {
+    if (method === "POST") return usersStaffCreate.POST(request);
+    return methodNotAllowed();
+  }
+
   if (root === "users" && second === "verify-email" && third === "send" && path.length === 3) {
     if (method === "POST") return usersVerifySend.POST(request);
     return methodNotAllowed();
@@ -211,6 +224,13 @@ export async function dispatchApi(
   if (root === "approvals" && path.length === 2) {
     if (method === "GET") return approvalsId.GET(request, asParams(ctx(second)));
     if (method === "PATCH") return approvalsId.PATCH(request, asParams(ctx(second)));
+    return methodNotAllowed();
+  }
+
+  if (root === "shelf-organization" && path.length === 1) {
+    if (method === "GET") return shelfOrganization.GET(request);
+    if (method === "PATCH") return shelfOrganization.PATCH(request);
+    if (method === "POST") return shelfOrganization.POST(request);
     return methodNotAllowed();
   }
 

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "AppConfig" ADD COLUMN IF NOT EXISTS "shelfScaleRenumberingEnabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "AppConfig" ADD COLUMN IF NOT EXISTS "authorNumberingGap" INTEGER NOT NULL DEFAULT 10;

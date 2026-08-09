@@ -80,8 +80,39 @@ export const passwordResetCompleteSchema = z.object({
   path: ["confirmPassword"],
 });
 
-export const selfSignupRequestSchema = signupRequestSchema.omit({ role: true }).extend({
-  role: z.literal("READER").optional().default("READER"),
+export const selfSignupRequestSchema = signupRequestSchema
+  .omit({ role: true })
+  .extend({
+    role: z.literal("READER").optional().default("READER"),
+    confirmPassword: z.string().min(6, "Confirme a senha"),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "As senhas não coincidem",
+    path: ["confirmPassword"],
+  });
+
+const staffRegistrationBaseSchema = z.object({
+  name: z.string().min(2, "Nome deve ter no mínimo 2 caracteres"),
+  email: z.string().email("E-mail inválido"),
+  cpf: cpfField,
+  dataSubjectInformed: z
+    .boolean()
+    .refine((v) => v === true, {
+      message: "Confirme que o titular foi informado sobre o tratamento de dados",
+    }),
+  consentConfirmed: z
+    .boolean()
+    .refine((v) => v === true, {
+      message: "Confirme o consentimento conforme a Política de Privacidade",
+    }),
+});
+
+/** Cadastro imediato de leitor no balcão (sem senha e sem OTP prévio). */
+export const quickReaderSchema = staffRegistrationBaseSchema;
+
+/** Cadastro imediato pelo staff (sem senha; convite por e-mail; sem aprovação). */
+export const staffUserCreateSchema = staffRegistrationBaseSchema.extend({
+  role: z.enum(["ADMIN", "BIBLIOTECARIO", "READER"]).default("READER"),
 });
 
 export const profileUpdateSchema = z.object({
@@ -216,7 +247,17 @@ export const appConfigSchema = z.object({
     .string()
     .min(1, "Informe o caminho da logo")
     .regex(/^\//, "Use caminho relativo começando com /, ex.: /feabe-logo.jpeg"),
-  librarianRequiresApproval: z.boolean().optional().default(true),
+  librarianRequiresApproval: z.boolean().optional(),
+  shelfScaleRenumberingEnabled: z.boolean().optional(),
+  authorNumberingGap: z
+    .union([z.string(), z.number()])
+    .optional()
+    .transform((val) => {
+      if (val === undefined || val === "") return undefined;
+      const n = typeof val === "number" ? val : parseInt(String(val), 10);
+      return Number.isNaN(n) ? undefined : n;
+    })
+    .pipe(z.number().int().min(0).max(100).optional()),
 });
 
 export const approvalReviewSchema = z.object({
@@ -229,6 +270,8 @@ export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchem
 export type PasswordResetCompleteInput = z.infer<typeof passwordResetCompleteSchema>;
 export type UserInput = z.infer<typeof signupRequestSchema>;
 export type SignupVerifyInput = z.infer<typeof signupVerifySchema>;
+export type QuickReaderInput = z.infer<typeof quickReaderSchema>;
+export type StaffUserCreateInput = z.infer<typeof staffUserCreateSchema>;
 export type BookInput = z.infer<typeof bookSchema>;
 export type CopyInput = z.infer<typeof copySchema>;
 export type LoanInput = z.infer<typeof loanSchema>;

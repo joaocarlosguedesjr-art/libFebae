@@ -137,12 +137,19 @@ export default function AcervoPage() {
         description={`${total || books.length} título(s)`}
         action={
           isStaffUser ? (
-            <Link href="/acervo/novo">
-              <Button size="sm" className="w-full sm:w-auto">
-                <Plus className="h-4 w-4" />
-                Novo livro
-              </Button>
-            </Link>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <Link href="/acervo/organizacao">
+                <Button size="sm" variant="outline" className="w-full sm:w-auto">
+                  Organização
+                </Button>
+              </Link>
+              <Link href="/acervo/novo">
+                <Button size="sm" className="w-full sm:w-auto">
+                  <Plus className="h-4 w-4" />
+                  Novo livro
+                </Button>
+              </Link>
+            </div>
           ) : undefined
         }
       />

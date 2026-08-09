@@ -2,9 +2,14 @@ import { createHash, randomInt } from "node:crypto";
 import { hash } from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { decryptPayload, encryptPayload, maskEmail } from "@/lib/crypto-payload";
-import { sendPasswordResetCodeEmail } from "@/lib/email";
+import {
+  notifyInBackground,
+  sendPasswordResetCodeEmail,
+  sendReaderInviteEmail,
+} from "@/lib/email";
 
 const CODE_TTL_MS = 10 * 60 * 1000;
+const INVITE_CODE_TTL_MS = 48 * 60 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 const RESET_WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -12,6 +17,7 @@ const MAX_ATTEMPTS = 5;
 type PasswordResetPayload = {
   userId: string;
   name: string;
+  kind?: "reset" | "invite";
 };
 
 function hashOtp(code: string, email: string): string {
@@ -68,6 +74,34 @@ export async function requestPasswordReset(email: string) {
     throw new Error(`Aguarde ${wait}s para solicitar novamente`);
   }
 
+  const issued = await issuePasswordSetupCode({
+    userId: user.id,
+    name: user.name,
+    email: normalizedEmail,
+    kind: "reset",
+  });
+
+  return {
+    message: GENERIC_SEND_MESSAGE,
+    ...issued,
+  };
+}
+
+/**
+ * Emite código de definição/redefinição de senha.
+ * `invite` usa validade maior e e-mail de boas-vindas (cadastro no balcão).
+ */
+export async function issuePasswordSetupCode(options: {
+  userId: string;
+  name: string;
+  email: string;
+  kind?: "reset" | "invite";
+  background?: boolean;
+}) {
+  const kind = options.kind ?? "reset";
+  const normalizedEmail = options.email.trim().toLowerCase();
+  const ttlMs = kind === "invite" ? INVITE_CODE_TTL_MS : CODE_TTL_MS;
+
   await prisma.emailVerification.deleteMany({
     where: {
       email: normalizedEmail,
@@ -77,7 +111,11 @@ export async function requestPasswordReset(email: string) {
   });
 
   const code = generateCode();
-  const payload: PasswordResetPayload = { userId: user.id, name: user.name };
+  const payload: PasswordResetPayload = {
+    userId: options.userId,
+    name: options.name,
+    kind,
+  };
 
   const verification = await prisma.emailVerification.create({
     data: {
@@ -85,16 +123,25 @@ export async function requestPasswordReset(email: string) {
       codeHash: hashOtp(code, normalizedEmail),
       purpose: "PASSWORD_RESET",
       payload: encryptPayload(JSON.stringify(payload)),
-      expiresAt: new Date(Date.now() + CODE_TTL_MS),
+      expiresAt: new Date(Date.now() + ttlMs),
     },
   });
 
-  await sendPasswordResetCodeEmail(normalizedEmail, code, user.name);
-
-  return {
-    message: GENERIC_SEND_MESSAGE,
-    ...toPublicResult(verification.id, normalizedEmail, verification.expiresAt),
+  const sendTask = async () => {
+    if (kind === "invite") {
+      await sendReaderInviteEmail(normalizedEmail, code, options.name, verification.id);
+      return;
+    }
+    await sendPasswordResetCodeEmail(normalizedEmail, code, options.name);
   };
+
+  if (options.background) {
+    notifyInBackground(sendTask);
+  } else {
+    await sendTask();
+  }
+
+  return toPublicResult(verification.id, normalizedEmail, verification.expiresAt);
 }
 
 export async function resendPasswordReset(verificationId: string) {
@@ -122,7 +169,10 @@ export async function resendPasswordReset(verificationId: string) {
   }
 
   const payload = JSON.parse(decryptPayload(verification.payload)) as PasswordResetPayload;
+  const kind = payload.kind === "invite" ? "invite" : "reset";
+  const ttlMs = kind === "invite" ? INVITE_CODE_TTL_MS : CODE_TTL_MS;
   const code = generateCode();
+  const expiresAt = new Date(Date.now() + ttlMs);
 
   await prisma.emailVerification.update({
     where: { id: verificationId },
@@ -130,13 +180,17 @@ export async function resendPasswordReset(verificationId: string) {
       codeHash: hashOtp(code, verification.email),
       attempts: 0,
       createdAt: new Date(),
-      expiresAt: new Date(Date.now() + CODE_TTL_MS),
+      expiresAt,
     },
   });
 
-  await sendPasswordResetCodeEmail(verification.email, code, payload.name);
+  if (kind === "invite") {
+    await sendReaderInviteEmail(verification.email, code, payload.name, verification.id);
+  } else {
+    await sendPasswordResetCodeEmail(verification.email, code, payload.name);
+  }
 
-  return toPublicResult(verification.id, verification.email, new Date(Date.now() + CODE_TTL_MS));
+  return toPublicResult(verification.id, verification.email, expiresAt);
 }
 
 export async function verifyPasswordResetCode(verificationId: string, code: string) {

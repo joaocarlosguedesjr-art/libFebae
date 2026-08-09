@@ -40,8 +40,8 @@ export async function POST() {
   return NextResponse.json(
     {
       error:
-        "Use o fluxo de verificação por e-mail: envie o código e confirme em /api/users/verify-email",
+        "Use POST /api/users/staff-create para cadastro pelo staff, ou /api/users/quick-reader no balcão.",
     },
-    { status: 410 }
+    { status: 410 },
   );
 }

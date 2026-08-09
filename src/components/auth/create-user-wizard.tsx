@@ -24,14 +24,19 @@ type VerificationSession = {
   emailMasked: string;
 };
 
-function verificationRedirectPath(mode: "admin" | "public", session: VerificationSession) {
+type StaffCreatedUser = {
+  id: string;
+  name: string;
+  email: string;
+  message?: string;
+};
+
+function verificationRedirectPath(session: VerificationSession) {
   const params = new URLSearchParams({
     id: session.verificationId,
     email: session.emailMasked,
   });
-  return mode === "admin"
-    ? `/usuarios/novo/verificar?${params}`
-    : `/cadastro/verificar?${params}`;
+  return `/cadastro/verificar?${params}`;
 }
 
 export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
@@ -41,10 +46,13 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const [cpf, setCpf] = useState("");
   const [cpfError, setCpfError] = useState<string | null>(null);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const sendUrl =
-    mode === "admin" ? "/api/users/verify-email/send" : "/api/cadastro/send-code";
+  const passwordMismatch =
+    mode === "public" && confirmPassword.length > 0 && password !== confirmPassword;
 
   function handleCpfChange(value: string) {
     setCpf(formatCpfInput(value));
@@ -85,35 +93,71 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
     const formData = new FormData(form);
     const cpfDigits = stripCpf(cpf);
 
+    if (mode === "public") {
+      if (password.length < 6) {
+        toast.error("Senha deve ter no mínimo 6 caracteres");
+        return;
+      }
+      if (password !== confirmPassword) {
+        toast.error("As senhas não coincidem");
+        return;
+      }
+
+      const body = {
+        name: formData.get("name") as string,
+        email: formData.get("email") as string,
+        cpf: cpfDigits || "",
+        password,
+        confirmPassword,
+        role: "READER" as const,
+        dataSubjectInformed: true,
+        consentConfirmed: true,
+      };
+
+      setSubmitting(true);
+      const { data: result, error } = await apiPost<VerificationSession & { message?: string }>(
+        "/api/cadastro/send-code",
+        body,
+      );
+
+      if (error || !result?.verificationId) {
+        setSubmitting(false);
+        toast.error(error ?? "Não foi possível iniciar o cadastro");
+        return;
+      }
+
+      toast.success("Código enviado! Verifique o e-mail.");
+      window.location.assign(verificationRedirectPath(result));
+      return;
+    }
+
     const body = {
       name: formData.get("name") as string,
       email: formData.get("email") as string,
       cpf: cpfDigits || "",
-      password: formData.get("password") as string,
-      role: mode === "admin" ? (formData.get("role") as "ADMIN" | "BIBLIOTECARIO" | "READER") : "READER",
+      role: formData.get("role") as "ADMIN" | "BIBLIOTECARIO" | "READER",
       dataSubjectInformed: true,
       consentConfirmed: true,
     };
 
     setSubmitting(true);
-    const { data: result, error } = await apiPost<VerificationSession & { message?: string }>(
-      sendUrl,
-      body
+    const { data: result, error } = await apiPost<StaffCreatedUser>(
+      "/api/users/staff-create",
+      body,
     );
+    setSubmitting(false);
 
-    if (error || !result?.verificationId) {
-      setSubmitting(false);
-      toast.error(error ?? "Não foi possível iniciar o cadastro");
+    if (error || !result) {
+      toast.error(error ?? "Não foi possível cadastrar o usuário");
       return;
     }
 
-    const verifyPath = verificationRedirectPath(mode, {
-      verificationId: result.verificationId,
-      emailMasked: result.emailMasked,
-    });
-
-    toast.success("Código enviado! Verifique o e-mail.");
-    window.location.assign(verifyPath);
+    toast.success(
+      result.message ??
+        "Usuário cadastrado. Enviamos um e-mail para definição da senha.",
+    );
+    router.push("/usuarios");
+    router.refresh();
   }
 
   return (
@@ -142,8 +186,9 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
                 autoComplete="email"
               />
               <p className="text-xs text-slate-500">
-                Enviaremos um código de confirmação para este e-mail. Na próxima tela, informe
-                o código para concluir o cadastro.
+                {mode === "admin"
+                  ? "O usuário receberá um e-mail para definir a senha de acesso (mesmo fluxo de “esqueci a senha”)."
+                  : "Enviaremos um código de confirmação para este e-mail. Na próxima tela, informe o código para concluir o cadastro."}
               </p>
             </div>
             <div className="space-y-2">
@@ -162,32 +207,75 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
               />
               {cpfError && <p className="text-sm text-red-600">{cpfError}</p>}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Senha *</Label>
-              <div className="relative">
-                <Input
-                  id="password"
-                  name="password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  className="pr-11"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-brand-800"
-                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                >
-                  {showPassword ? (
-                    <EyeOff className="h-5 w-5" />
-                  ) : (
-                    <Eye className="h-5 w-5" />
+
+            {mode === "public" && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Senha *</Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      name="password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      className="pr-11"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      aria-invalid={passwordMismatch || undefined}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-brand-800"
+                      aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-5 w-5" />
+                      ) : (
+                        <Eye className="h-5 w-5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="confirmPassword">Confirmar senha *</Label>
+                  <div className="relative">
+                    <Input
+                      id="confirmPassword"
+                      name="confirmPassword"
+                      type={showConfirmPassword ? "text" : "password"}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      className="pr-11"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      aria-invalid={passwordMismatch || undefined}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-500 hover:text-brand-800"
+                      aria-label={
+                        showConfirmPassword ? "Ocultar confirmação" : "Mostrar confirmação"
+                      }
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="h-5 w-5" />
+                      ) : (
+                        <Eye className="h-5 w-5" />
+                      )}
+                    </button>
+                  </div>
+                  {passwordMismatch && (
+                    <p className="text-sm text-red-600">As senhas não coincidem</p>
                   )}
-                </button>
-              </div>
-            </div>
+                </div>
+              </>
+            )}
+
             {mode === "admin" && (
               <div className="space-y-2">
                 <Label htmlFor="role">Perfil</Label>
@@ -211,7 +299,11 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
                   ) : (
                     <>
                       Li e concordo com a{" "}
-                      <Link href="/privacidade" target="_blank" className="text-brand-700 hover:underline">
+                      <Link
+                        href="/privacidade"
+                        target="_blank"
+                        className="text-brand-700 hover:underline"
+                      >
                         Política de Privacidade
                       </Link>
                       .
@@ -229,7 +321,11 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
                   ) : (
                     <>
                       Li e concordo com os{" "}
-                      <Link href="/termos" target="_blank" className="text-brand-700 hover:underline">
+                      <Link
+                        href="/termos"
+                        target="_blank"
+                        className="text-brand-700 hover:underline"
+                      >
                         Termos de Uso
                       </Link>
                       .
@@ -251,8 +347,18 @@ export function CreateUserWizard({ mode, title }: CreateUserWizardProps) {
                   </Button>
                 </Link>
               )}
-              <Button type="submit" disabled={submitting} className="flex-1">
-                {submitting ? "Criando usuário..." : "Criar usuário"}
+              <Button
+                type="submit"
+                disabled={submitting || passwordMismatch}
+                className="flex-1"
+              >
+                {submitting
+                  ? mode === "admin"
+                    ? "Cadastrando..."
+                    : "Enviando código..."
+                  : mode === "admin"
+                    ? "Cadastrar usuário"
+                    : "Criar conta"}
               </Button>
             </div>
           </form>

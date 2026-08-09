@@ -6,6 +6,7 @@ import { isAdmin, isStaff } from "@/lib/roles";
 const staffPaths = [
   "/usuarios",
   "/acervo/novo",
+  "/acervo/organizacao",
   "/emprestimos/novo",
   "/emprestimos/solicitacoes",
   "/lgpd/solicitacoes",
