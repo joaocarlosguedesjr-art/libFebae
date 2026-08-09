@@ -1,242 +1,204 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
+import { BookForm } from "@/components/books/book-form";
+import { BookPicker, type PickerBook } from "@/components/books/book-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { SPIRITIST_GENRES, SPIRIT_WORK_TYPES } from "@/lib/spiritist";
-import { handleStaffMutationResponse } from "@/lib/staff-mutation";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  buildNewVersionDefaults,
+  type BookFormValues,
+  type SourceBookForVersion,
+} from "@/lib/book-form";
+import { formatBookCredit } from "@/lib/spiritist";
+import { cn } from "@/lib/utils";
 
-function emptyToUndefined(value: FormDataEntryValue | null) {
-  const str = String(value ?? "").trim();
-  return str === "" ? undefined : str;
+type CadastroMode = "nova-obra" | "novo-exemplar";
+
+function ModeSelector({
+  mode,
+  onChange,
+}: {
+  mode: CadastroMode;
+  onChange: (mode: CadastroMode) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1">
+      {(
+        [
+          { id: "nova-obra" as const, label: "NOVA OBRA" },
+          { id: "novo-exemplar" as const, label: "NOVO EXEMPLAR" },
+        ] as const
+      ).map((option) => {
+        const active = mode === option.id;
+        return (
+          <button
+            key={option.id}
+            type="button"
+            onClick={() => onChange(option.id)}
+            className={cn(
+              "rounded-lg px-3 py-2.5 text-sm font-semibold tracking-wide transition",
+              active
+                ? "bg-white text-brand-900 shadow-sm ring-1 ring-brand-200"
+                : "text-slate-600 hover:text-slate-900",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
-export default function NovoLivroPage() {
+function NovoLivroContent() {
   const router = useRouter();
-  const [submitting, setSubmitting] = useState(false);
-  const [categoriesInput, setCategoriesInput] = useState("");
+  const searchParams = useSearchParams();
+  const fromId = searchParams.get("from")?.trim() ?? "";
+  const modeParam = searchParams.get("mode")?.trim() ?? "";
 
-  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setSubmitting(true);
+  const [mode, setMode] = useState<CadastroMode>(
+    fromId || modeParam === "exemplar" ? "novo-exemplar" : "nova-obra",
+  );
+  const [loadingSource, setLoadingSource] = useState(Boolean(fromId));
+  const [sourceBook, setSourceBook] = useState<SourceBookForVersion | null>(null);
+  const [initialValues, setInitialValues] = useState<BookFormValues | null>(null);
 
-    const form = new FormData(e.currentTarget);
-    const categories = categoriesInput
-      .split(",")
-      .map((c) => c.trim())
-      .filter(Boolean);
+  useEffect(() => {
+    if (!fromId) return;
 
-    const body = {
-      title: form.get("title") as string,
-      subtitle: emptyToUndefined(form.get("subtitle")),
-      author: form.get("author") as string,
-      medium: emptyToUndefined(form.get("medium")),
-      workType: emptyToUndefined(form.get("workType")),
-      isbn: emptyToUndefined(form.get("isbn")),
-      publisher: emptyToUndefined(form.get("publisher")),
-      year: emptyToUndefined(form.get("year")),
-      edition: emptyToUndefined(form.get("edition")),
-      collection: emptyToUndefined(form.get("collection")),
-      pages: emptyToUndefined(form.get("pages")),
-      language: emptyToUndefined(form.get("language")),
-      synopsis: emptyToUndefined(form.get("synopsis")),
-      notes: emptyToUndefined(form.get("notes")),
-      coverImageUrl: emptyToUndefined(form.get("coverImageUrl")),
-      categories,
+    let cancelled = false;
+    async function loadSource() {
+      setMode("novo-exemplar");
+      setLoadingSource(true);
+      const res = await fetch(`/api/books/${fromId}`);
+      if (!res.ok) {
+        if (!cancelled) {
+          toast.error("Não foi possível carregar a obra selecionada");
+          setLoadingSource(false);
+          setSourceBook(null);
+          setInitialValues(null);
+        }
+        return;
+      }
+
+      const book = (await res.json()) as SourceBookForVersion;
+      if (cancelled) return;
+      setSourceBook(book);
+      setInitialValues(buildNewVersionDefaults(book));
+      setLoadingSource(false);
+    }
+
+    void loadSource();
+    return () => {
+      cancelled = true;
     };
+  }, [fromId]);
 
-    const res = await fetch("/api/books", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+  function switchMode(next: CadastroMode) {
+    setMode(next);
+    if (next === "nova-obra") {
+      setSourceBook(null);
+      setInitialValues(null);
+      setLoadingSource(false);
+      if (fromId || modeParam) {
+        router.replace("/acervo/novo");
+      }
+    }
+  }
 
-    setSubmitting(false);
-
-    const result = await handleStaffMutationResponse<{ id: string }>(res, "Obra cadastrada!");
-    if (!result.ok) return;
-
-    if (result.pending) {
-      router.push("/acervo");
+  async function handleSelect(book: PickerBook) {
+    setLoadingSource(true);
+    const res = await fetch(`/api/books/${book.id}`);
+    if (!res.ok) {
+      setLoadingSource(false);
+      toast.error("Não foi possível carregar os dados da obra");
       return;
     }
 
-    router.push(`/acervo/${result.data?.id}`);
+    const full = (await res.json()) as SourceBookForVersion;
+    setSourceBook(full);
+    setInitialValues(buildNewVersionDefaults(full));
+    setLoadingSource(false);
   }
 
+  function clearSource() {
+    setSourceBook(null);
+    setInitialValues(null);
+    if (fromId) {
+      router.replace("/acervo/novo?mode=exemplar");
+    }
+  }
+
+  const sourceLabel = sourceBook
+    ? `${sourceBook.title} — ${formatBookCredit(sourceBook.author, sourceBook.medium)}`
+    : undefined;
+
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-bold text-slate-900">Nova obra</h1>
-      <p className="text-sm text-slate-500">
-        Apenas título e autor são obrigatórios. Os demais campos seguem o padrão de fichas de bibliotecas espíritas.
-      </p>
+    <div className="mx-auto max-w-3xl space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Cadastrar no acervo</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          {mode === "nova-obra"
+            ? "Cadastre uma obra inédita. Apenas título e autor são obrigatórios."
+            : "Selecione uma obra já cadastrada e registre uma nova edição/versão (nova ficha). O ISBN da obra original não é reaproveitado."}
+        </p>
+      </div>
 
-      <form onSubmit={onSubmit} className="space-y-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Identificação</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="title">Título *</Label>
-              <Input id="title" name="title" required placeholder="Ex: O Livro dos Espíritos" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="subtitle">Subtítulo</Label>
-              <Input id="subtitle" name="subtitle" placeholder="Ex: Princípios da Doutrina Espírita" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="author">Autor *</Label>
-              <Input
-                id="author"
-                name="author"
-                required
-                placeholder="Autor espiritual ou codificador (ex: Allan Kardec, André Luiz)"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="medium">Médium</Label>
-              <Input
-                id="medium"
-                name="medium"
-                placeholder="Ex: Francisco Cândido Xavier (quando psicografado)"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="workType">Tipo de obra</Label>
-              <Select id="workType" name="workType" defaultValue="">
-                <option value="">Selecione (opcional)</option>
-                {SPIRIT_WORK_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
+      <ModeSelector mode={mode} onChange={switchMode} />
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Classificação</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="categories">Gênero espírita</Label>
-              <Input
-                id="categories"
-                list="spiritist-genres"
-                placeholder="Ex: Romance Espírita, Codificação Kardecista"
-                value={categoriesInput}
-                onChange={(e) => setCategoriesInput(e.target.value)}
-              />
-              <datalist id="spiritist-genres">
-                {SPIRITIST_GENRES.map((g) => (
-                  <option key={g} value={g} />
-                ))}
-              </datalist>
-              <p className="text-xs text-slate-500">Separe vários gêneros por vírgula.</p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="collection">Coleção / Série</Label>
-              <Input id="collection" name="collection" placeholder="Ex: Série André Luiz, Biblioteca do Além" />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Publicação</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="publisher">Editora</Label>
-                <Input id="publisher" name="publisher" placeholder="Ex: FEB, IDE" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="year">Ano de publicação</Label>
-                <Input id="year" name="year" type="number" inputMode="numeric" />
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="edition">Edição</Label>
-                <Input id="edition" name="edition" placeholder="Ex: 12ª ed." />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="pages">Páginas</Label>
-                <Input id="pages" name="pages" type="number" inputMode="numeric" />
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="isbn">ISBN</Label>
-                <Input id="isbn" name="isbn" inputMode="numeric" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="language">Idioma</Label>
-                <Input id="language" name="language" placeholder="Ex: Português" defaultValue="Português" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Conteúdo</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="coverImageUrl">URL da capa</Label>
-              <Input
-                id="coverImageUrl"
-                name="coverImageUrl"
-                type="url"
-                inputMode="url"
-                placeholder="https://exemplo.com/capa.jpg"
-              />
-              <p className="text-xs text-slate-500">
-                Link HTTPS público da imagem (ex.: site da editora). Apenas administradores podem
-                cadastrar capas.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="synopsis">Sinopse / Apresentação</Label>
-              <Textarea
-                id="synopsis"
-                name="synopsis"
-                rows={4}
-                placeholder="Resumo da obra para consulta no acervo e no assistente"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="notes">Observações</Label>
-              <Textarea
-                id="notes"
-                name="notes"
-                rows={2}
-                placeholder="Notas internas da biblioteca (doação, estado, etc.)"
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <div className="flex gap-3">
-          <Button type="button" variant="outline" onClick={() => router.back()}>
-            Cancelar
-          </Button>
-          <Button type="submit" disabled={submitting}>
-            {submitting ? "Salvando..." : "Salvar obra"}
-          </Button>
+      {mode === "nova-obra" ? (
+        <BookForm mode="create" />
+      ) : loadingSource ? (
+        <div className="space-y-3">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-48 w-full" />
         </div>
-      </form>
+      ) : sourceBook && initialValues ? (
+        <div className="space-y-4">
+          <Button type="button" variant="ghost" size="sm" onClick={clearSource}>
+            <ChevronLeft className="h-4 w-4" />
+            Trocar obra
+          </Button>
+          <BookForm
+            key={sourceBook.id}
+            mode="new-version"
+            initialValues={initialValues}
+            sourceBookLabel={sourceLabel}
+            submitLabel="Salvar nova versão"
+            onCancel={clearSource}
+          />
+        </div>
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>Selecionar obra existente</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <BookPicker onSelect={handleSelect} />
+          </CardContent>
+        </Card>
+      )}
     </div>
+  );
+}
+
+export default function NovoLivroPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-3xl space-y-4">
+          <Skeleton className="h-8 w-64" />
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      }
+    >
+      <NovoLivroContent />
+    </Suspense>
   );
 }
