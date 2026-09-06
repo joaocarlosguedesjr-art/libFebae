@@ -47,25 +47,31 @@ function DashboardFrame({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      <DesktopNav role={role} />
+      <div className="print:hidden">
+        <DesktopNav role={role} />
+      </div>
       <div className="flex min-h-screen flex-1 flex-col">
-        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-4 py-3 md:hidden">
+        <header className="sticky top-0 z-20 border-b border-slate-200 bg-white px-4 py-3 md:hidden print:hidden">
           <h1 className="text-lg font-bold text-brand-800">Biblioteca</h1>
           <p className="text-sm text-slate-500">{session.user.name}</p>
         </header>
 
-        <header className="sticky top-0 z-20 hidden border-b border-slate-200 bg-white px-6 py-4 md:block lg:hidden">
+        <header className="sticky top-0 z-20 hidden border-b border-slate-200 bg-white px-6 py-4 md:block lg:hidden print:hidden">
           <h1 className="text-lg font-bold text-brand-800">Biblioteca</h1>
           <p className="text-sm text-slate-500">{session.user.name}</p>
         </header>
 
-        <TabletNav role={role} />
+        <div className="print:hidden">
+          <TabletNav role={role} />
+        </div>
 
-        <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6 lg:p-8 lg:pb-8">
+        <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-6 md:pb-6 lg:p-8 lg:pb-8 print:overflow-visible print:p-0 print:pb-0">
           {children}
         </main>
 
-        <MobileNav role={role} />
+        <div className="print:hidden">
+          <MobileNav role={role} />
+        </div>
       </div>
     </div>
   );

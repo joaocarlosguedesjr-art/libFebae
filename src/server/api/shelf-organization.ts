@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import {
   applyAuthorGapRenumbering,
   buildAuthorBlocks,
+  buildSectionBlocks,
   listOrganizationRows,
   organizationRowsToCsv,
   planAuthorGapRenumbering,
@@ -50,6 +51,8 @@ export async function GET(request: Request) {
     });
   }
 
+  const sections = buildSectionBlocks(rows);
+
   return NextResponse.json({
     rows,
     totalRows: rows.length,
@@ -58,6 +61,7 @@ export async function GET(request: Request) {
       shelfScaleRenumberingEnabled: settings.shelfScaleRenumberingEnabled,
       authorNumberingGap: settings.authorNumberingGap,
     },
+    sections,
     authorBlocks: blocks.map((b) => ({
       authorLabel: b.authorLabel,
       authorGroup: b.authorGroup,

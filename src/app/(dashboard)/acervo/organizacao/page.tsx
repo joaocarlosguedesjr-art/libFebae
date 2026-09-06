@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Download, RefreshCw, Table2 } from "lucide-react";
+import { Download, Printer, RefreshCw, Table2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/responsive/page-header";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ type OrganizationRow = {
   legacyNumber: number | null;
   shelfOrder: number | null;
   authorGroup: string | null;
+  sectionCode: string;
+  sectionLabel: string;
   title: string;
   author: string;
   medium: string | null;
@@ -43,6 +45,16 @@ type AuthorBlockSummary = {
   freeSlots: number;
 };
 
+type SectionBlockSummary = {
+  code: string;
+  label: string;
+  works: number;
+  copies: number;
+  firstWorkNumber: number | null;
+  lastWorkNumber: number | null;
+  authorLabels: string[];
+};
+
 type OrganizationResponse = {
   rows: OrganizationRow[];
   totalRows: number;
@@ -51,6 +63,7 @@ type OrganizationResponse = {
     shelfScaleRenumberingEnabled: boolean;
     authorNumberingGap: number;
   };
+  sections: SectionBlockSummary[];
   authorBlocks: AuthorBlockSummary[];
 };
 
@@ -97,6 +110,8 @@ export default function OrganizacaoAcervoPage() {
         row.author,
         row.medium,
         row.authorGroup,
+        row.sectionCode,
+        row.sectionLabel,
         row.legacyNumber,
         row.shelfOrder,
       ]
@@ -178,6 +193,12 @@ export default function OrganizacaoAcervoPage() {
               <RefreshCw className="h-4 w-4" />
               Atualizar
             </Button>
+            <Link href="/acervo/organizacao/impressao">
+              <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto">
+                <Printer className="h-4 w-4" />
+                Imprimir seções
+              </Button>
+            </Link>
             <Button
               type="button"
               size="sm"
@@ -266,6 +287,48 @@ export default function OrganizacaoAcervoPage() {
       ) : (
         <>
           <Card>
+            <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <CardTitle className="text-base">
+                Seções de prateleira ({data.sections?.length ?? 0})
+              </CardTitle>
+              <Link href="/acervo/organizacao/impressao">
+                <Button type="button" variant="outline" size="sm">
+                  <Printer className="h-4 w-4" />
+                  Imprimir títulos e números
+                </Button>
+              </Link>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-slate-50 text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">Código</th>
+                      <th className="px-3 py-2 font-medium">Título da seção</th>
+                      <th className="px-3 py-2 font-medium">Faixa de obras</th>
+                      <th className="px-3 py-2 font-medium">Obras</th>
+                      <th className="px-3 py-2 font-medium">Exemplares</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.sections ?? []).map((section) => (
+                      <tr key={section.code} className="border-t border-slate-100">
+                        <td className="px-3 py-2 font-mono font-semibold">{section.code}</td>
+                        <td className="px-3 py-2 font-medium text-slate-900">{section.label}</td>
+                        <td className="px-3 py-2 font-mono">
+                          {section.firstWorkNumber ?? "—"}–{section.lastWorkNumber ?? "—"}
+                        </td>
+                        <td className="px-3 py-2">{section.works}</td>
+                        <td className="px-3 py-2">{section.copies}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
             <CardHeader>
               <CardTitle className="text-base">
                 Reservas por autor ({data.authorBlocks.length})
@@ -307,15 +370,16 @@ export default function OrganizacaoAcervoPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filtrar por nº, título, autor..."
+                placeholder="Filtrar por seção, nº, título, autor..."
                 className="max-w-sm"
               />
             </CardHeader>
             <CardContent>
               <div className="overflow-auto rounded-lg border border-slate-200">
-                <table className="min-w-[960px] w-full text-left text-xs">
+                <table className="min-w-[1080px] w-full text-left text-xs">
                   <thead className="sticky top-0 bg-slate-50 text-slate-600">
                     <tr>
+                      <th className="px-3 py-2 font-medium">Seção</th>
                       <th className="px-3 py-2 font-medium">Nº obra</th>
                       <th className="px-3 py-2 font-medium">Nº exemplar</th>
                       <th className="px-3 py-2 font-medium">Nº legado</th>
@@ -334,6 +398,10 @@ export default function OrganizacaoAcervoPage() {
                         key={`${row.bookId}-${row.copyId || "book"}`}
                         className="border-t border-slate-100 hover:bg-brand-50/40"
                       >
+                        <td className="px-3 py-2">
+                          <span className="font-mono font-semibold">{row.sectionCode}</span>
+                          <span className="ml-1 text-slate-500">{row.sectionLabel}</span>
+                        </td>
                         <td className="px-3 py-2 font-mono">
                           <Link
                             href={`/acervo/${row.bookId}`}
