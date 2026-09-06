@@ -1,3 +1,4 @@
+import { FEABE_SECTIONS, resolveAuthorRegistry, type FeabeSection } from "@/lib/catalog-feabe";
 import { prisma } from "@/lib/prisma";
 import { getAppSettings } from "@/lib/settings";
 
@@ -13,6 +14,8 @@ export type OrganizationRow = {
   legacyNumber: number | null;
   shelfOrder: number | null;
   authorGroup: string | null;
+  sectionCode: FeabeSection;
+  sectionLabel: string;
   title: string;
   subtitle: string | null;
   author: string;
@@ -21,6 +24,16 @@ export type OrganizationRow = {
   edition: string | null;
   year: number | null;
   copyStatus: string;
+};
+
+export type SectionBlock = {
+  code: FeabeSection;
+  label: string;
+  works: number;
+  copies: number;
+  firstWorkNumber: number | null;
+  lastWorkNumber: number | null;
+  authorLabels: string[];
 };
 
 export type AuthorBlock = {
@@ -51,6 +64,71 @@ function authorLabelOf(book: {
   return book.authorGroup?.trim() || book.author.trim();
 }
 
+function resolveSection(author: string, medium: string | null): {
+  sectionCode: FeabeSection;
+  sectionLabel: string;
+} {
+  const registry = resolveAuthorRegistry(author, medium);
+  const sectionCode = (registry.section in FEABE_SECTIONS
+    ? registry.section
+    : "OUT") as FeabeSection;
+  return {
+    sectionCode,
+    sectionLabel: FEABE_SECTIONS[sectionCode],
+  };
+}
+
+const SECTION_ORDER = Object.keys(FEABE_SECTIONS) as FeabeSection[];
+
+export function buildSectionBlocks(rows: OrganizationRow[]): SectionBlock[] {
+  const byCode = new Map<FeabeSection, OrganizationRow[]>();
+  for (const row of rows) {
+    const list = byCode.get(row.sectionCode) ?? [];
+    list.push(row);
+    byCode.set(row.sectionCode, list);
+  }
+
+  return SECTION_ORDER.filter((code) => byCode.has(code)).map((code) => {
+    const sectionRows = byCode.get(code)!;
+    const workNumbers = sectionRows
+      .map((r) => r.workNumber)
+      .filter((n): n is number => n != null);
+    const workIds = new Set(sectionRows.map((r) => r.bookId));
+    const authors = [
+      ...new Set(sectionRows.map((r) => r.authorGroup?.trim() || r.author.trim())),
+    ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+    return {
+      code,
+      label: FEABE_SECTIONS[code],
+      works: workIds.size,
+      copies: sectionRows.length,
+      firstWorkNumber: workNumbers.length ? Math.min(...workNumbers) : null,
+      lastWorkNumber: workNumbers.length ? Math.max(...workNumbers) : null,
+      authorLabels: authors,
+    };
+  });
+}
+
+export function groupRowsBySection(rows: OrganizationRow[]): Array<{
+  code: FeabeSection;
+  label: string;
+  rows: OrganizationRow[];
+}> {
+  const byCode = new Map<FeabeSection, OrganizationRow[]>();
+  for (const row of rows) {
+    const list = byCode.get(row.sectionCode) ?? [];
+    list.push(row);
+    byCode.set(row.sectionCode, list);
+  }
+
+  return SECTION_ORDER.filter((code) => byCode.has(code)).map((code) => ({
+    code,
+    label: FEABE_SECTIONS[code],
+    rows: byCode.get(code)!,
+  }));
+}
+
 export async function listOrganizationRows(): Promise<OrganizationRow[]> {
   const books = await prisma.book.findMany({
     include: {
@@ -64,6 +142,7 @@ export async function listOrganizationRows(): Promise<OrganizationRow[]> {
   const rows: OrganizationRow[] = [];
 
   for (const book of books) {
+    const { sectionCode, sectionLabel } = resolveSection(book.author, book.medium);
     const copies = book.copies.length > 0 ? book.copies : [null];
     copies.forEach((copy, index) => {
       rows.push({
@@ -76,6 +155,8 @@ export async function listOrganizationRows(): Promise<OrganizationRow[]> {
         legacyNumber: copy?.legacyNumber ?? null,
         shelfOrder: copy?.shelfOrder ?? null,
         authorGroup: book.authorGroup,
+        sectionCode,
+        sectionLabel,
         title: book.title,
         subtitle: book.subtitle,
         author: book.author,
@@ -89,6 +170,9 @@ export async function listOrganizationRows(): Promise<OrganizationRow[]> {
   }
 
   return rows.sort((a, b) => {
+    const sectionCmp =
+      SECTION_ORDER.indexOf(a.sectionCode) - SECTION_ORDER.indexOf(b.sectionCode);
+    if (sectionCmp !== 0) return sectionCmp;
     const aw = a.workNumber ?? Number.MAX_SAFE_INTEGER;
     const bw = b.workNumber ?? Number.MAX_SAFE_INTEGER;
     if (aw !== bw) return aw - bw;
@@ -433,6 +517,8 @@ export async function applyAuthorGapRenumbering(gap = DEFAULT_AUTHOR_NUMBERING_G
 
 export function organizationRowsToCsv(rows: OrganizationRow[]): string {
   const header = [
+    "secao",
+    "titulo_secao",
     "numero_obra",
     "numero_exemplar",
     "numero_legado",
@@ -461,6 +547,8 @@ export function organizationRowsToCsv(rows: OrganizationRow[]): string {
         : row.copyCode || row.workNumber || "";
     lines.push(
       [
+        row.sectionCode,
+        row.sectionLabel,
         row.workNumber,
         exemplar,
         row.legacyNumber,
